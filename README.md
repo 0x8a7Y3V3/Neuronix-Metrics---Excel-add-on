@@ -57,4 +57,4 @@ CI, and on every built bundle.
 
 ## License
 
-No license has been chosen yet.
+[MIT](LICENSE).

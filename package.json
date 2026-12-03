@@ -1,6 +1,7 @@
 {
   "name": "neuronix-metrics-excel-addin",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "description": "Excel add-in that brings Neuronix Metrics data into a workbook.",
   "type": "module",
