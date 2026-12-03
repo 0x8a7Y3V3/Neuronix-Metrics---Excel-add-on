@@ -27,6 +27,7 @@ whole JSON in `NEURONIX_CONFIG_JSON`, or a file path in `NEURONIX_CONFIG`.
 | `addinHost` | HTTPS origin the task pane is served from; use one no other site shares |
 | `addinId` | A GUID that identifies the add-in; make one with `crypto.randomUUID()` |
 | `supportUrl` | HTTPS page shown as the add-in's support link |
+| `holdingsAnalysis` | `false` until Neuronix Metrics has a holdings endpoint; see Holdings below |
 | `forbiddenStrings` | Extra strings the leak check must never find in tracked files, commits or builds |
 
 ## Commands
@@ -80,6 +81,39 @@ The formulas run in the same page as the pane (Excel's shared runtime), so they 
 same stored key. Each ticker and dataset is fetched once and reused for an hour (a minute
 for quotes), and all requests share the pane's pacing. A sheet of formulas still costs
 units for every distinct ticker and dataset it asks for.
+
+## Holdings (coming soon)
+
+The pane's Holdings section reads a selected range whose first row is a header and turns
+it into the payload a future Neuronix holdings endpoint will take. The Google Sheets
+add-on reads the same format, so both send the same thing.
+
+- Columns, matched ignoring case, spaces, dashes and underscores: `Ticker` (or `Symbol`);
+  `Quantity` (`Shares`, `Qty`) or `Weight` (`Weight %`, `Allocation`, `Allocation %`,
+  `Pct`); optional `Cost basis` (`Cost`, `Avg cost`, `Average cost`), `Currency` (`Ccy`)
+  and `Account` (`Portfolio`). "Insert headers" writes them at the selected cell.
+- Weights are fractions, 0 to 1. A whole weight column is read as percents when its
+  header has `%` or any value in it is over 1.
+- Blank rows are skipped quietly. Other skipped rows, short positions, rows added
+  together (the same ticker twice in an account) and weights that do not add up to 100%
+  give a note with the row number in the selection, the header being row 1. At most
+  2,000 rows are read.
+
+```json
+{
+  "schema_version": 1,
+  "source": "excel",
+  "as_of": "2026-12-03T12:00:00.000Z",
+  "holdings": [{ "ticker": "AAPL", "quantity": 10, "cost_basis": 150.5, "currency": "USD", "account": "IRA" }],
+  "warnings": [{ "row": 4, "message": "\"BAD TICKER\" is not a ticker; row skipped." }]
+}
+```
+
+Reading holdings makes no API call. To connect analysis later, implement
+`HoldingsAnalyzer` in `src/core/holdings.ts` against the new endpoint, use it in place of
+`comingSoonAnalyzer` in `src/taskpane/main.ts`, and build with `"holdingsAnalysis": true`.
+Analyze turns on only when the flag is on, the analyzer is available, a key is connected
+and at least one holding was read.
 
 ## The leak check
 

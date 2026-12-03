@@ -19,6 +19,9 @@ Neuronix Metrics REST API, using each analyst's own API key.
 - Refreshes an imported table in place, keeping its name so formulas that use it keep
   working, and asks before it overwrites any cell.
 - Keeps your API key on your own device, never in the workbook.
+- Holdings (coming soon): reads a selected range of holdings, checks it and shows exactly
+  what would be sent for analysis. Neuronix Metrics has no holdings analysis yet, so
+  nothing is sent and the Analyze button stays off.
 
 ## Repository layout
 

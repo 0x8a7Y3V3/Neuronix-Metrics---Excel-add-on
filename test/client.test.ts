@@ -11,6 +11,7 @@ const config: RuntimeConfig = {
   apiBasePath: "/api/v1",
   authHeader: "Authorization",
   authScheme: "Bearer",
+  holdingsAnalysis: false,
 };
 const ratios = findDataset("ratios")!;
 const FAKE_KEY = "fake-key-for-tests";

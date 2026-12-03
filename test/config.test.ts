@@ -24,6 +24,7 @@ describe("normalizeConfig", () => {
     [{ apiBasePath: "/api/v1/" }, "apiBasePath"],
     [{ authHeader: "Bad Header" }, "authHeader"],
     [{ addinId: "not-a-guid" }, "addinId"],
+    [{ holdingsAnalysis: "yes" }, "holdingsAnalysis"],
   ])("rejects %o", (patch, message) => {
     expect(() => normalizeConfig({ ...example, ...patch })).toThrow(message);
   });
@@ -34,6 +35,7 @@ describe("normalizeConfig", () => {
       "apiOrigin",
       "authHeader",
       "authScheme",
+      "holdingsAnalysis",
     ]);
   });
 });

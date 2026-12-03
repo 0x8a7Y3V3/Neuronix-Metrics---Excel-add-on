@@ -11,6 +11,14 @@ import {
   type DateRange,
 } from "../core/datasets";
 import { runImport, type ImportOutcome } from "../core/importer";
+import {
+  comingSoonAnalyzer,
+  describeHoldings,
+  HOLDINGS_HEADERS,
+  readHoldings,
+  type HoldingsAnalyzer,
+  type HoldingsPayload,
+} from "../core/holdings";
 import { describeCost, planImport, type ImportPlan } from "../core/plan";
 import { shapeTable, sourceNote } from "../core/shape";
 import { createKeyStore, maskKey, type KeyStore } from "../excel/keystore";
@@ -67,7 +75,23 @@ const ui = {
   importsSection: $("imports"),
   importList: $<HTMLUListElement>("import-list"),
   refreshAll: $<HTMLButtonElement>("refresh-all"),
+  holdingsTemplate: $<HTMLButtonElement>("holdings-template"),
+  holdingsRead: $<HTMLButtonElement>("holdings-read"),
+  holdingsResult: $("holdings-result"),
+  holdingsSummary: $("holdings-summary"),
+  holdingsWarnings: $<HTMLUListElement>("holdings-warnings"),
+  holdingsJson: $("holdings-json"),
+  holdingsAnalyze: $<HTMLButtonElement>("holdings-analyze"),
+  holdingsHint: $("holdings-hint"),
 };
+
+/**
+ * The holdings analyzer. Until Neuronix Metrics has a holdings endpoint this
+ * is the coming-soon one; a build with "holdingsAnalysis": true will plug the
+ * real one in here.
+ */
+const holdingsAnalyzer: HoldingsAnalyzer = comingSoonAnalyzer;
+let holdings: HoldingsPayload | undefined;
 
 let workbook: Workbook;
 let apiKey: string | null = null;
@@ -85,7 +109,10 @@ function setStatus(text: string, kind: "ok" | "error" | "" = ""): void {
 
 function setBusy(on: boolean): void {
   busy = on;
-  for (const b of [ui.importBtn, ui.useSelection, ui.refreshAll, ui.disconnect, ui.connectBtn]) b.disabled = on;
+  for (const b of [ui.importBtn, ui.useSelection, ui.refreshAll, ui.disconnect, ui.connectBtn, ui.holdingsTemplate, ui.holdingsRead]) {
+    b.disabled = on;
+  }
+  ui.holdingsAnalyze.disabled = on || !canAnalyze();
   ui.importList.querySelectorAll("button").forEach((b) => (b.disabled = on));
   ui.app.setAttribute("aria-busy", String(on));
 }
@@ -119,6 +146,7 @@ function showConnected(): void {
   ui.importSection.hidden = !connected;
   ui.formulasSection.hidden = !connected;
   if (apiKey) ui.keyMask.textContent = maskKey(apiKey);
+  ui.holdingsAnalyze.disabled = busy || !canAnalyze();
   updateEstimate();
 }
 
@@ -206,6 +234,47 @@ async function useSelection(): Promise<void> {
     const plan = planImport(currentDataset(), values);
     ui.tickers.value = plan.tickers.join(", ");
     updateEstimate();
+  } catch (err) {
+    setStatus(errorText(err), "error");
+  }
+}
+
+function canAnalyze(): boolean {
+  return config.holdingsAnalysis && holdingsAnalyzer.available && apiKey !== null && (holdings?.holdings.length ?? 0) > 0;
+}
+
+async function insertHoldingsHeaders(): Promise<void> {
+  try {
+    const result = await workbook.writeHeaderRow([...HOLDINGS_HEADERS], confirmInPane);
+    if (result === "written") setStatus("Headers inserted. Fill in a row per holding, then select the range.", "ok");
+  } catch (err) {
+    setStatus(errorText(err), "error");
+  }
+}
+
+async function readSelectedHoldings(): Promise<void> {
+  try {
+    holdings = readHoldings(await workbook.readSelection(), "excel", new Date());
+    ui.holdingsSummary.textContent = describeHoldings(holdings);
+    ui.holdingsWarnings.replaceChildren(
+      ...holdings.warnings.map((w) => {
+        const li = document.createElement("li");
+        li.textContent = w.row > 0 ? `Row ${w.row}: ${w.message}` : w.message;
+        return li;
+      }),
+    );
+    ui.holdingsJson.textContent = JSON.stringify(holdings, null, 2);
+    ui.holdingsResult.hidden = false;
+    ui.holdingsAnalyze.disabled = !canAnalyze();
+  } catch (err) {
+    setStatus(errorText(err), "error");
+  }
+}
+
+async function analyzeHoldings(): Promise<void> {
+  if (!holdings || !canAnalyze()) return;
+  try {
+    await holdingsAnalyzer.analyze(holdings);
   } catch (err) {
     setStatus(errorText(err), "error");
   }
@@ -384,6 +453,9 @@ async function start(): Promise<void> {
   };
   ui.refreshAll.onclick = async () => refresh(await workbook.loadRecords());
   ui.dataset.onchange = onDatasetChange;
+  ui.holdingsTemplate.onclick = () => void insertHoldingsHeaders();
+  ui.holdingsRead.onclick = () => void readSelectedHoldings();
+  ui.holdingsAnalyze.onclick = () => void analyzeHoldings();
   ui.tickers.oninput = updateEstimate;
   ui.startDate.oninput = updateEstimate;
   ui.endDate.oninput = updateEstimate;

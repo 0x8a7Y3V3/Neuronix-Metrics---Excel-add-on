@@ -4,7 +4,7 @@ import type { Clock } from "../src/core/pacer";
 import { FormulaError, FormulaService, toValue } from "../src/functions/service";
 import { excelSerial } from "../src/core/shape";
 
-const config = { apiOrigin: "https://api.example.com", apiBasePath: "/api/v1", authHeader: "Authorization", authScheme: "Bearer" };
+const config = { apiOrigin: "https://api.example.com", apiBasePath: "/api/v1", authHeader: "Authorization", authScheme: "Bearer", holdingsAnalysis: false };
 
 function setup(opts: { key?: string | null; status?: (url: string) => number } = {}) {
   let t = 0;
