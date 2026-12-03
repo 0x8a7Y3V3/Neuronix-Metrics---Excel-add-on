@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError, NeuronixClient, type FetchLike } from "../src/core/client";
 import type { RuntimeConfig } from "../src/core/config";
-import { findDataset } from "../src/core/datasets";
+import { getDataset } from "../src/core/datasets";
 import { runImport } from "../src/core/importer";
 import { planImport } from "../src/core/plan";
 import type { Clock } from "../src/core/pacer";
@@ -13,7 +13,7 @@ const config: RuntimeConfig = {
   authScheme: "Bearer",
   holdingsAnalysis: false,
 };
-const ratios = findDataset("ratios")!;
+const ratios = getDataset("ratios");
 const FAKE_KEY = "fake-key-for-tests";
 
 interface Reply {
@@ -58,7 +58,7 @@ describe("NeuronixClient", () => {
   it("builds the URL and sends the key in the configured header", async () => {
     const { fetch, calls } = fakeFetch(() => ok({ pe_ratio: 1 }));
     const client = new NeuronixClient(config, ` ${FAKE_KEY} `, { fetch, clock: fakeClock() });
-    const res = await client.fetchDataset(ratios, "BRK.B");
+    const res = await client.fetchPath(ratios.path("BRK.B", {}));
     expect(calls[0]!.url).toBe("https://api.example.com/api/v1/companies/BRK.B/ratios/");
     expect(calls[0]!.headers.Authorization).toBe(`Bearer ${FAKE_KEY}`);
     expect(calls[0]!.url).not.toContain(FAKE_KEY);
@@ -75,7 +75,7 @@ describe("NeuronixClient", () => {
     let n = 0;
     const { fetch } = fakeFetch(() => (n++ === 0 ? apiError(429, "API_RATE_LIMITED", { retryable: true }, { "Retry-After": "7" }) : ok({})));
     const clock = fakeClock();
-    await new NeuronixClient(config, FAKE_KEY, { fetch, clock }).fetchDataset(ratios, "AAPL");
+    await new NeuronixClient(config, FAKE_KEY, { fetch, clock }).fetchPath(ratios.path("AAPL", {}));
     expect(clock.slept).toEqual([7000]);
   });
 
@@ -83,7 +83,7 @@ describe("NeuronixClient", () => {
     let n = 0;
     const { fetch } = fakeFetch(() => (n++ === 0 ? apiError(429, "API_RATE_LIMITED", { retry_after_seconds: 3 }) : ok({})));
     const clock = fakeClock();
-    await new NeuronixClient(config, FAKE_KEY, { fetch, clock }).fetchDataset(ratios, "AAPL");
+    await new NeuronixClient(config, FAKE_KEY, { fetch, clock }).fetchPath(ratios.path("AAPL", {}));
     expect(clock.slept).toEqual([3000]);
   });
 
@@ -91,7 +91,7 @@ describe("NeuronixClient", () => {
     const { fetch, calls } = fakeFetch(() => ({ status: 503 }));
     const clock = fakeClock();
     const client = new NeuronixClient(config, FAKE_KEY, { fetch, clock, maxRetries: 2 });
-    await expect(client.fetchDataset(ratios, "AAPL")).rejects.toMatchObject({ kind: "server" });
+    await expect(client.fetchPath(ratios.path("AAPL", {}))).rejects.toMatchObject({ kind: "server" });
     expect(calls).toHaveLength(3);
     expect(clock.slept).toEqual([1000, 2000]);
   });
@@ -103,7 +103,7 @@ describe("NeuronixClient", () => {
   ] as const)("stops at once on fatal errors (%#)", async (reply, kind) => {
     const { fetch, calls } = fakeFetch(() => reply);
     const err = await new NeuronixClient(config, FAKE_KEY, { fetch, clock: fakeClock() })
-      .fetchDataset(ratios, "AAPL")
+      .fetchPath(ratios.path("AAPL", {}))
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect(err).toMatchObject({ kind, fatal: true });
@@ -116,7 +116,7 @@ describe("NeuronixClient", () => {
       throw new TypeError("Failed to fetch");
     };
     const err = await new NeuronixClient(config, FAKE_KEY, { fetch, clock: fakeClock(), maxRetries: 0 })
-      .fetchDataset(ratios, "AAPL")
+      .fetchPath(ratios.path("AAPL", {}))
       .catch((e: unknown) => e);
     expect(err).toMatchObject({ kind: "network", message: "Could not reach Neuronix Metrics." });
   });
@@ -124,7 +124,7 @@ describe("NeuronixClient", () => {
   it("rejects a non-JSON success", async () => {
     const fetch: FetchLike = async () => ({ status: 200, headers: { get: () => null }, text: async () => "<html>" });
     await expect(
-      new NeuronixClient(config, FAKE_KEY, { fetch, clock: fakeClock() }).fetchDataset(ratios, "AAPL"),
+      new NeuronixClient(config, FAKE_KEY, { fetch, clock: fakeClock() }).fetchPath(ratios.path("AAPL", {})),
     ).rejects.toMatchObject({ kind: "invalid-response" });
   });
 });
@@ -135,7 +135,7 @@ describe("runImport", () => {
     const clock = fakeClock();
     const client = new NeuronixClient(config, FAKE_KEY, { fetch, clock });
     const progress: number[] = [];
-    const out = await runImport(planImport(ratios, "AAPL ZZZZ MSFT"), client, { clock, onProgress: (d) => progress.push(d) });
+    const out = await runImport(planImport(ratios, "AAPL ZZZZ MSFT", {}), client, { clock, onProgress: (d) => progress.push(d) });
     expect(out.results.map((r) => r.ok)).toEqual([true, false, true]);
     expect(out.results[1]).toEqual({ ticker: "ZZZZ", ok: false, error: "Not found." });
     expect(out.unitsCharged).toBe(4);
@@ -148,7 +148,7 @@ describe("runImport", () => {
     const { fetch, calls } = fakeFetch(() => apiError(401, "AUTHENTICATION_REQUIRED"));
     const clock = fakeClock();
     const client = new NeuronixClient(config, FAKE_KEY, { fetch, clock });
-    const out = await runImport(planImport(ratios, "A B C D E F G H"), client, { clock, concurrency: 1 });
+    const out = await runImport(planImport(ratios, "A B C D E F G H", {}), client, { clock, concurrency: 1 });
     expect(calls).toHaveLength(1);
     expect(out.stoppedBy?.kind).toBe("auth");
     expect(out.results.every((r) => !r.ok)).toBe(true);
@@ -163,7 +163,7 @@ describe("runImport", () => {
     });
     const clock = fakeClock();
     const client = new NeuronixClient(config, FAKE_KEY, { fetch, clock });
-    const out = await runImport(planImport(ratios, "A B C"), client, { clock, concurrency: 1, signal: controller.signal });
+    const out = await runImport(planImport(ratios, "A B C", {}), client, { clock, concurrency: 1, signal: controller.signal });
     expect(out.cancelled).toBe(true);
     expect(out.results[2]).toMatchObject({ ok: false, error: "Not fetched: cancelled." });
   });
@@ -172,7 +172,7 @@ describe("runImport", () => {
     const { fetch } = fakeFetch(() => ok({}));
     const clock = fakeClock();
     const client = new NeuronixClient(config, FAKE_KEY, { fetch, clock });
-    await runImport(planImport(ratios, "A B C D"), client, { clock, perMinute: 60, concurrency: 1 });
+    await runImport(planImport(ratios, "A B C D", {}), client, { clock, perMinute: 60, concurrency: 1 });
     expect(clock.slept).toEqual([1000, 1000, 1000]);
   });
 });

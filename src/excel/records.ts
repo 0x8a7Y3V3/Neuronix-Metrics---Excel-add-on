@@ -3,8 +3,8 @@ export interface ImportRecord {
   tableName: string;
   datasetId: string;
   tickers: string[];
-  /** Date range for datasets that take one. */
-  range?: { start: string; end: string };
+  /** The dataset's options (dates, period, view...), as checked when imported. */
+  options: Record<string, string>;
   createdAt: string;
   refreshedAt: string;
 }
@@ -34,13 +34,12 @@ function isRecord(v: unknown): v is ImportRecord {
     r.tickers.every((t) => typeof t === "string") &&
     typeof r.createdAt === "string" &&
     typeof r.refreshedAt === "string" &&
-    (r.range === undefined || isRange(r.range))
+    isOptions(r.options)
   );
 }
 
-function isRange(v: unknown): boolean {
-  const r = v as Record<string, unknown> | null;
-  return !!r && typeof r === "object" && typeof r.start === "string" && typeof r.end === "string";
+function isOptions(v: unknown): boolean {
+  return !!v && typeof v === "object" && !Array.isArray(v) && Object.values(v).every((x) => typeof x === "string");
 }
 
 export function upsertRecord(list: readonly ImportRecord[], rec: ImportRecord): ImportRecord[] {

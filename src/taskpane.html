@@ -31,12 +31,7 @@
         <select id="dataset"></select>
         <label for="tickers">Tickers</label>
         <textarea id="tickers" rows="4" placeholder="AAPL, MSFT, NVDA" spellcheck="false"></textarea>
-        <div id="date-range" hidden>
-          <label for="start-date">From</label>
-          <input id="start-date" type="date" />
-          <label for="end-date">To</label>
-          <input id="end-date" type="date" />
-        </div>
+        <div id="options" hidden></div>
         <button type="button" id="use-selection" class="secondary">Use selected cells</button>
         <p id="estimate" aria-live="polite"></p>
         <p class="hint">The table starts at the selected cell.</p>
@@ -59,8 +54,9 @@
 
       <section id="formulas" aria-labelledby="formulas-title" hidden>
         <h2 id="formulas-title">Cell formulas</h2>
-        <p>Type <code>=NEURONIX.GET("AAPL","pe_ratio")</code> in any cell. Add a dataset for other values, such as <code>=NEURONIX.GET("AAPL","price","quote")</code>.</p>
-        <p class="hint">Field names match the headers of imported tables. Each ticker and dataset costs units once, then is reused for an hour (a minute for quotes).</p>
+        <p><code>=NEURONIX.GET("AAPL","pe_ratio")</code> gives one value; give a range of tickers for one value each. Price fields come from the quote; name a dataset for others, such as <code>=NEURONIX.GET(A2:A20,"score","score")</code>.</p>
+        <p><code>=NEURONIX.TABLE("AAPL","financials","quarterly")</code> spills a whole dataset, and <code>=NEURONIX.HISTORY("AAPL","2026-01-01","2026-06-30")</code> daily prices.</p>
+        <p class="hint">Field names match the headers of imported tables. Each ticker and dataset costs units once, then is reused for up to six hours (five minutes for quotes).</p>
       </section>
 
       <section id="holdings" aria-labelledby="holdings-title">

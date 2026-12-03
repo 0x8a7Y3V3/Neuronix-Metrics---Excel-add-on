@@ -72,15 +72,29 @@ shows the headers the tests expect.
 
 ## Cell formulas
 
-`=NEURONIX.GET(ticker, field, [dataset])` returns one value. `dataset` is `ratios` (the
-default), `valuation`, `sentiment`, `research` or `quote`; `field` is a header name from
-an imported table of that dataset. Lists such as news, financials and price history are
-for the pane only.
+The formulas match the Google Sheets add-on's:
+
+| Formula | Gives |
+| --- | --- |
+| `=NEURONIX.GET(ticker, field, [dataset])` | One value. `ticker` may be a range of up to 50 tickers, giving one value each; a cell that fails shows `#N/A: reason`. Without a dataset, price fields (`price`, `currency`, `observed_at`...) come from the quote and others from ratios. Only one-row datasets work here. |
+| `=NEURONIX.TABLE(ticker, dataset, [option1..4])` | A whole dataset for one ticker, header first, as a dynamic array. The options follow the order the pane shows them, for example `"quarterly"` for financials. |
+| `=NEURONIX.HISTORY(ticker, [start], [end])` | Daily prices, both days included; dates may be text or date cells. A year back by default. |
+
+A field matches a header exactly, then ignoring case, then by the last part of a dotted
+name when only one column ends that way, so `score` finds `company.current.score`.
 
 The formulas run in the same page as the pane (Excel's shared runtime), so they read the
-same stored key. Each ticker and dataset is fetched once and reused for an hour (a minute
-for quotes), and all requests share the pane's pacing. A sheet of formulas still costs
-units for every distinct ticker and dataset it asks for.
+same stored key. Each ticker, dataset and set of options sent to the API is fetched once
+and reused for the dataset's cache time (five minutes for quotes, an hour for history,
+news and sentiment, six hours for the rest), and all requests share the pane's pacing. A
+sheet of formulas still costs units for every distinct ticker and dataset it asks for.
+
+## Shared with the Google Sheets add-on
+
+`src/core/datasets.ts`, `shapes.ts`, `flatten.ts`, `options.ts`, `tickers.ts`,
+`holdings.ts`, `types.ts` and the helpers in `fields.ts` are copies of the Sheets
+add-on's core, and `test/shared` holds copies of its tests. Change both repositories
+together so the two add-ons keep the same paths, unit costs, tables and field names.
 
 ## Holdings (coming soon)
 
@@ -89,15 +103,16 @@ it into the payload a future Neuronix holdings endpoint will take. The Google Sh
 add-on reads the same format, so both send the same thing.
 
 - Columns, matched ignoring case, spaces, dashes and underscores: `Ticker` (or `Symbol`);
-  `Quantity` (`Shares`, `Qty`) or `Weight` (`Weight %`, `Allocation`, `Allocation %`,
-  `Pct`); optional `Cost basis` (`Cost`, `Avg cost`, `Average cost`), `Currency` (`Ccy`)
-  and `Account` (`Portfolio`). "Insert headers" writes them at the selected cell.
+  `Quantity` (`Shares`, `Qty`) or `Weight` (`Weight %`, `Allocation`, `Pct`); optional
+  `Cost basis` (`Cost`, `Avg cost`), `Currency` and `Account` (`Portfolio`). "Insert
+  headers" writes them at the selected cell.
 - Weights are fractions, 0 to 1. A whole weight column is read as percents when its
   header has `%` or any value in it is over 1.
 - Blank rows are skipped quietly. Other skipped rows, short positions, rows added
-  together (the same ticker twice in an account) and weights that do not add up to 100%
-  give a note with the row number in the selection, the header being row 1. At most
-  2,000 rows are read.
+  together (the same ticker twice in an account, cost basis averaged by quantity) and
+  weights that do not add up to 100% give a note with the row number in the selection,
+  the header being row 1. A selection with no ticker column, no quantity or weight
+  column, no holdings or over 2,000 rows is refused with a message.
 
 ```json
 {
@@ -110,8 +125,8 @@ add-on reads the same format, so both send the same thing.
 ```
 
 Reading holdings makes no API call. To connect analysis later, implement
-`HoldingsAnalyzer` in `src/core/holdings.ts` against the new endpoint, use it in place of
-`comingSoonAnalyzer` in `src/taskpane/main.ts`, and build with `"holdingsAnalysis": true`.
+`PaneHoldingsAnalyzer` (`src/core/holdings-pane.ts`) against the new endpoint, use it in
+place of `comingSoonAnalyzer` in `src/taskpane/main.ts`, and build with `"holdingsAnalysis": true`.
 Analyze turns on only when the flag is on, the analyzer is available, a key is connected
 and at least one holding was read.
 
