@@ -17,7 +17,7 @@ function input(results: TickerResult[]) {
 
 const three: TickerResult[] = [
   { ticker: "AAPL", ok: true, data: { pe_ratio: 28.1, as_of: "2026-11-28" } },
-  { ticker: "ZZZZ", ok: false, error: "Not found." },
+  { ticker: "ZZZZ", ok: false, error: "Not found.", reason: "not-found" },
   { ticker: "MSFT", ok: true, data: { pe_ratio: 33.4, as_of: "2026-11-28" } },
 ];
 
@@ -60,11 +60,11 @@ describe("Workbook.writeNew", () => {
     expect(out).toEqual({ status: "written", tableName: "NX_Ratios_1", address: "B3:E6" });
     expect(fake.cell("B2")).toMatchObject({ value: "Neuronix Metrics · Ratios · fetched 2026-12-03 16:05 UTC", italic: true });
     const t = fake.dumpTable("NX_Ratios_1")!;
-    expect(t.headers).toEqual(["Ticker", "Status", "pe_ratio", "as_of"]);
+    expect(t.headers).toEqual(["ticker", "status", "pe_ratio", "as_of"]);
     expect(t.rows.map((r) => r.slice(0, 3))).toEqual([
-      ["AAPL", "OK", 28.1],
-      ["ZZZZ", "Not found.", ""],
-      ["MSFT", "OK", 33.4],
+      ["AAPL", "ok", 28.1],
+      ["ZZZZ", "not found", ""],
+      ["MSFT", "ok", 33.4],
     ]);
     expect(fake.cell("E4")?.format).toBe("yyyy-mm-dd");
     expect(fake.formulas()).toEqual([]);
@@ -108,15 +108,15 @@ describe("Workbook.refresh", () => {
     const out = await wb.refresh("NX_Ratios_1", later, no);
     expect(out).toEqual({ status: "written", tableName: "NX_Ratios_1", address: "A2:E6" });
     const t = fake.dumpTable("NX_Ratios_1")!;
-    expect(t.headers).toEqual(["Ticker", "Status", "pe_ratio", "as_of", "beta"]);
-    expect(t.rows.at(-1)!.slice(0, 3)).toEqual(["NVDA", "OK", 50]);
+    expect(t.headers).toEqual(["ticker", "status", "pe_ratio", "as_of", "beta"]);
+    expect(t.rows.at(-1)!.slice(0, 3)).toEqual(["NVDA", "ok", 50]);
     expect(fake.cell("A1")?.value).toContain("2026-12-04 09:00");
   });
 
   it("shrinks the table when there are fewer rows and columns", async () => {
     const out = await wb.refresh("NX_Ratios_1", input([{ ticker: "AAPL", ok: true, data: { pe_ratio: 29 } }]), no);
     expect(out).toMatchObject({ status: "written", address: "A2:C3" });
-    expect(fake.dumpTable("NX_Ratios_1")).toEqual({ address: "A2:C3", headers: ["Ticker", "Status", "pe_ratio"], rows: [["AAPL", "OK", 29]] });
+    expect(fake.dumpTable("NX_Ratios_1")).toEqual({ address: "A2:C3", headers: ["ticker", "status", "pe_ratio"], rows: [["AAPL", "ok", 29]] });
     expect(fake.cell("A4")).toBeUndefined();
   });
 

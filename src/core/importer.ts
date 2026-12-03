@@ -5,7 +5,7 @@ import type { ImportPlan } from "./plan";
 
 export type TickerResult =
   | { ticker: string; ok: true; data: unknown }
-  | { ticker: string; ok: false; error: string };
+  | { ticker: string; ok: false; error: string; reason: "not-found" | "not-fetched" | "error" };
 
 export interface ImportOutcome {
   results: TickerResult[];
@@ -58,7 +58,7 @@ export async function runImport(
       } catch (err) {
         const e = err instanceof ApiError ? err : new ApiError("network", "Could not reach Neuronix Metrics.");
         if (e.fatal) stoppedBy ??= e;
-        results[i] = { ticker, ok: false, error: e.message };
+        results[i] = { ticker, ok: false, error: e.message, reason: e.kind === "not-found" ? "not-found" : "error" };
       }
       done++;
       options.onProgress?.(done, total);
@@ -69,9 +69,9 @@ export async function runImport(
   await Promise.all(Array.from({ length: workers }, worker));
 
   const cancelled = !stoppedBy && !!options.signal?.aborted;
-  const reason = stoppedBy ? `Not fetched: ${stoppedBy.message}` : "Not fetched: cancelled.";
+  const why = stoppedBy ? stoppedBy.message : "cancelled";
   for (let i = 0; i < total; i++) {
-    results[i] ??= { ticker: plan.tickers[i]!, ok: false, error: reason };
+    results[i] ??= { ticker: plan.tickers[i]!, ok: false, error: why, reason: "not-fetched" };
   }
   if (unitsCharged > 0) usage.unitsCharged = unitsCharged;
   return { results, usage, unitsCharged, stoppedBy, cancelled };

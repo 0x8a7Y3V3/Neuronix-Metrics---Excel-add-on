@@ -341,7 +341,7 @@ async function fetchWithProgress(plan: ImportPlan): Promise<ImportOutcome> {
 function summary(outcome: ImportOutcome, tableName: string): string {
   const okCount = outcome.results.filter((r) => r.ok).length;
   const bad = outcome.results.length - okCount;
-  const parts = [`${tableName}: ${okCount} OK${bad ? `, ${bad} with errors (see Status column)` : ""}.`];
+  const parts = [`${tableName}: ${okCount} ok${bad ? `, ${bad} with errors (see the status column)` : ""}.`];
   if (outcome.unitsCharged) parts.push(`Used ${outcome.unitsCharged.toLocaleString("en-US")} units.`);
   if (unitsLeft !== undefined) parts.push(`${unitsLeft.toLocaleString("en-US")} left.`);
   return parts.join(" ");

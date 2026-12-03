@@ -63,6 +63,11 @@ export interface ClientOptions {
 }
 
 const MAX_RETRY_WAIT_MS = 60_000;
+/**
+ * How long one request may take. The API's own deadline is 170 seconds and a
+ * first financials request can take over 30, so this waits longer than that.
+ */
+export const DEFAULT_TIMEOUT_MS = 180_000;
 
 export class NeuronixClient {
   private readonly clock: Clock;
@@ -77,7 +82,7 @@ export class NeuronixClient {
   ) {
     if (!apiKey.trim()) throw new Error("An API key is required.");
     this.clock = options.clock ?? realClock;
-    this.timeoutMs = options.timeoutMs ?? 30_000;
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.maxRetries = options.maxRetries ?? 3;
     this.baseBackoffMs = options.baseBackoffMs ?? 1_000;
   }
@@ -104,11 +109,14 @@ export class NeuronixClient {
         return await this.once(url, signal);
       } catch (err) {
         const e = toApiError(err);
+        // A timed-out request may still finish and be charged on the server,
+        // so it is never sent again: that could charge its units twice.
         const canRetry =
           !e.fatal &&
+          e.kind !== "timeout" &&
           attempt < this.maxRetries &&
           !signal?.aborted &&
-          (e.retryable || e.kind === "rate-limit" || e.kind === "server" || e.kind === "network" || e.kind === "timeout");
+          (e.retryable || e.kind === "rate-limit" || e.kind === "server" || e.kind === "network");
         if (!canRetry) throw e;
         const backoff = this.baseBackoffMs * 2 ** attempt;
         await this.clock.sleep(Math.min(e.retryAfterMs ?? backoff, MAX_RETRY_WAIT_MS));
@@ -132,7 +140,7 @@ export class NeuronixClient {
       text = await res.text();
     } catch {
       if (outer?.aborted) throw new ApiError("network", "Cancelled.");
-      if (timedOut) throw new ApiError("timeout", "The request took too long.");
+      if (timedOut) throw new ApiError("timeout", "Neuronix Metrics took too long to answer. It was not retried, so units are not charged twice.");
       // Includes requests the browser blocks, such as a missing CORS permission.
       throw new ApiError("network", "Could not reach Neuronix Metrics.");
     } finally {

@@ -18,7 +18,9 @@ Neuronix Metrics REST API, using each analyst's own API key.
   tickers for one value each), `=NEURONIX.TABLE("AAPL","financials","quarterly")` for a
   whole dataset and `=NEURONIX.HISTORY("AAPL","2026-01-01","2026-06-30")` for prices.
 - Shows an estimate of the API units an import will use before you run it.
-- Gives every ticker its own Status, so one bad ticker does not fail an import.
+- Gives every ticker its own status (ok, not found, error), so one bad ticker does not
+  fail an import. Tables start with the same `ticker` and `status` columns as the Sheets
+  add-on; a data field with either name is written as `data.ticker` or `data.status`.
 - Refreshes an imported table in place, keeping its name so formulas that use it keep
   working, and asks before it overwrites any cell.
 - Keeps your API key on your own device, never in the workbook.

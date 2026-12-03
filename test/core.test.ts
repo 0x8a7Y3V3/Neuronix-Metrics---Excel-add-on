@@ -67,16 +67,16 @@ describe("shapeTable", () => {
       quote,
       [
         { ticker: "AAPL", ok: true, data: env({ ticker: "AAPL", price: 231.5, observed_at: "2026-11-28", peers: ["ORCL", "GOOGL"] }) },
-        { ticker: "ZZZZ", ok: false, error: "Not found." },
+        { ticker: "ZZZZ", ok: false, error: "Not found.", reason: "not-found" },
         { ticker: "MSFT", ok: true, data: env({ ticker: "MSFT", price: 433.4 }) },
       ],
       {},
     );
-    expect(table.headers).toEqual(["Ticker", "Status", "price", "observed_at", "peers"]);
-    expect(table.rows[0]).toEqual(["AAPL", "OK", 231.5, excelSerial("2026-11-28"), "ORCL, GOOGL"]);
-    expect(table.rows[1]).toEqual(["ZZZZ", "Not found.", "", "", ""]);
-    expect(table.rows[2]).toEqual(["MSFT", "OK", 433.4, "", ""]);
-    expect(table.formats).toEqual([null, null, null, "yyyy-mm-dd", null]);
+    expect(table.headers).toEqual(["ticker", "status", "data.ticker", "price", "observed_at", "peers"]);
+    expect(table.rows[0]).toEqual(["AAPL", "ok", "AAPL", 231.5, excelSerial("2026-11-28"), "ORCL, GOOGL"]);
+    expect(table.rows[1]).toEqual(["ZZZZ", "not found", "", "", "", ""]);
+    expect(table.rows[2]).toEqual(["MSFT", "ok", "MSFT", 433.4, "", ""]);
+    expect(table.formats).toEqual([null, null, null, null, "yyyy-mm-dd", null]);
   });
 
   it("gives ratios one column per ratio key", () => {
@@ -85,7 +85,7 @@ describe("shapeTable", () => {
       [{ ticker: "AAPL", ok: true, data: env({ currency: "USD", ratios: [{ key: "pe_ratio", value: 28.1 }, { key: "roe", value: 1.5 }] }) }],
       {},
     );
-    expect(table.headers).toEqual(["Ticker", "Status", "currency", "pe_ratio", "roe"]);
+    expect(table.headers).toEqual(["ticker", "status", "currency", "pe_ratio", "roe"]);
   });
 
   it("drops price rows after the chosen end day", () => {
@@ -111,7 +111,7 @@ describe("shapeTable", () => {
     const fin = getDataset("financials");
     expect(shapeTable(fin, [{ ticker: "AAPL", ok: true, data }], { period: "annual" }).rows).toHaveLength(1);
     const q = shapeTable(fin, [{ ticker: "AAPL", ok: true, data }], { period: "quarterly" });
-    expect(q.headers).toEqual(["Ticker", "Status", "period_end", "fiscal_year", "fiscal_period", "revenue"]);
+    expect(q.headers).toEqual(["ticker", "status", "period_end", "fiscal_year", "fiscal_period", "revenue"]);
     expect(q.rows.map((r) => r[5])).toEqual([120, 102]);
   });
 
@@ -125,9 +125,9 @@ describe("shapeTable", () => {
       {},
     );
     expect(table.rows.map((r) => r.slice(0, 3))).toEqual([
-      ["AAPL", "OK", "a"],
-      ["AAPL", "OK", "b"],
-      ["MSFT", "No data", ""],
+      ["AAPL", "ok", "a"],
+      ["AAPL", "ok", "b"],
+      ["MSFT", "ok (no rows)", ""],
     ]);
     expect(table.formats[3]).toBe("yyyy-mm-dd hh:mm");
   });

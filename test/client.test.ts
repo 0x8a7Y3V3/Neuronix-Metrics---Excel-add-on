@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ApiError, NeuronixClient, type FetchLike } from "../src/core/client";
+import { ApiError, DEFAULT_TIMEOUT_MS, NeuronixClient, type FetchLike } from "../src/core/client";
 import type { RuntimeConfig } from "../src/core/config";
 import { getDataset } from "../src/core/datasets";
 import { runImport } from "../src/core/importer";
@@ -55,6 +55,21 @@ const apiError = (status: number, code: string, extra: Record<string, unknown> =
 });
 
 describe("NeuronixClient", () => {
+  it("waits longer than the API's own deadline by default", () => {
+    expect(DEFAULT_TIMEOUT_MS).toBeGreaterThanOrEqual(180_000);
+  });
+
+  it("never sends a timed-out request again", async () => {
+    let calls = 0;
+    const fetch: FetchLike = (_url, init) => {
+      calls++;
+      return new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted"))));
+    };
+    const client = new NeuronixClient(config, FAKE_KEY, { fetch, clock: fakeClock(), timeoutMs: 20, maxRetries: 3 });
+    await expect(client.fetchPath(ratios.path("AAPL", {}))).rejects.toMatchObject({ kind: "timeout" });
+    expect(calls).toBe(1);
+  });
+
   it("builds the URL and sends the key in the configured header", async () => {
     const { fetch, calls } = fakeFetch(() => ok({ pe_ratio: 1 }));
     const client = new NeuronixClient(config, ` ${FAKE_KEY} `, { fetch, clock: fakeClock() });
@@ -137,7 +152,7 @@ describe("runImport", () => {
     const progress: number[] = [];
     const out = await runImport(planImport(ratios, "AAPL ZZZZ MSFT", {}), client, { clock, onProgress: (d) => progress.push(d) });
     expect(out.results.map((r) => r.ok)).toEqual([true, false, true]);
-    expect(out.results[1]).toEqual({ ticker: "ZZZZ", ok: false, error: "Not found." });
+    expect(out.results[1]).toEqual({ ticker: "ZZZZ", ok: false, error: "Not found.", reason: "not-found" });
     expect(out.unitsCharged).toBe(4);
     expect(out.usage.quotaRemaining).toBe(9990);
     expect(progress).toEqual([1, 2, 3]);
@@ -152,7 +167,7 @@ describe("runImport", () => {
     expect(calls).toHaveLength(1);
     expect(out.stoppedBy?.kind).toBe("auth");
     expect(out.results.every((r) => !r.ok)).toBe(true);
-    expect(out.results[7]).toMatchObject({ ok: false, error: "Not fetched: The API key was not accepted." });
+    expect(out.results[7]).toMatchObject({ ok: false, error: "The API key was not accepted.", reason: "not-fetched" });
   });
 
   it("stops when cancelled and marks the rest", async () => {
@@ -165,7 +180,7 @@ describe("runImport", () => {
     const client = new NeuronixClient(config, FAKE_KEY, { fetch, clock });
     const out = await runImport(planImport(ratios, "A B C", {}), client, { clock, concurrency: 1, signal: controller.signal });
     expect(out.cancelled).toBe(true);
-    expect(out.results[2]).toMatchObject({ ok: false, error: "Not fetched: cancelled." });
+    expect(out.results[2]).toMatchObject({ ok: false, error: "cancelled", reason: "not-fetched" });
   });
 
   it("paces requests under the per-minute limit", async () => {

@@ -66,15 +66,16 @@ test("connect, see the cost, import, confirm, refresh and disconnect", async ({ 
   // Import at B2: note in B2, table below it, the bad ticker on its own row.
   await page.evaluate(`__fake.selection = "B2"`);
   await page.click("#import-btn");
-  await expect(status).toContainText("Imported into NX_Ratios_1: 2 OK, 1 with errors");
+  await expect(status).toContainText("Imported into NX_Ratios_1: 2 ok, 1 with errors");
   await expect(status).toContainText("Used 4 units. 9,995 left.");
   const table = await fake<{ address: string; headers: string[]; rows: unknown[][] }>(page, `__fake.dumpTable("NX_Ratios_1")`);
-  expect(table.address).toBe("B3:F6");
-  expect(table.headers).toEqual(["Ticker", "Status", "currency", "pe_ratio", "gross_margin"]);
-  expect(table.rows.map((r) => r.slice(0, 4))).toEqual([
-    ["AAPL", "OK", "USD", 28.1],
-    ["ZZZZ", "Not found.", "", ""],
-    ["MSFT", "OK", "USD", 33.4],
+  expect(table.address).toBe("B3:G6");
+  // The same headers as the Google Sheets add-on; the answer's own ticker field is data.ticker.
+  expect(table.headers).toEqual(["ticker", "status", "data.ticker", "currency", "pe_ratio", "gross_margin"]);
+  expect(table.rows.map((r) => r.slice(0, 5))).toEqual([
+    ["AAPL", "ok", "AAPL", "USD", 28.1],
+    ["ZZZZ", "not found", "", "", ""],
+    ["MSFT", "ok", "MSFT", "USD", 33.4],
   ]);
   expect(await fake<string>(page, `__fake.cell("B2").value`)).toMatch(/^Neuronix Metrics · Ratios · fetched /);
   expect(await fake<string>(page, `String(__fake.settings.get("neuronix.imports"))`)).not.toContain(TEST_KEY);
@@ -85,7 +86,7 @@ test("connect, see the cost, import, confirm, refresh and disconnect", async ({ 
   await page.evaluate(`__fake.setCell("H3", "keep me"); __fake.selection = "H1"`);
   await page.click("#import-btn");
   await expect(page.locator("#confirm")).toBeVisible();
-  await expect(page.locator("#confirm-text")).toContainText("H1:L5");
+  await expect(page.locator("#confirm-text")).toContainText("H1:M5");
   await page.screenshot({ path: "test-results/taskpane-confirm.png", fullPage: true });
   await page.click("#confirm-no");
   await expect(status).toHaveText("Nothing was changed.");
@@ -93,8 +94,8 @@ test("connect, see the cost, import, confirm, refresh and disconnect", async ({ 
 
   // Refresh re-runs the saved import into the same table.
   await page.click("button[aria-label='Refresh NX_Ratios_1']");
-  await expect(status).toContainText("Refreshed NX_Ratios_1: 2 OK, 1 with errors");
-  expect((await fake<{ address: string }>(page, `__fake.dumpTable("NX_Ratios_1")`)).address).toBe("B3:F6");
+  await expect(status).toContainText("Refreshed NX_Ratios_1: 2 ok, 1 with errors");
+  expect((await fake<{ address: string }>(page, `__fake.dumpTable("NX_Ratios_1")`)).address).toBe("B3:G6");
 
   // Every API call carried the key in the header, never in the URL.
   expect(api.seen.every((c) => c.auth === `Bearer ${TEST_KEY}` && !c.path.includes(TEST_KEY))).toBe(true);
@@ -126,9 +127,9 @@ test("price history over a date range, and cell formulas", async ({ page }) => {
   await page.fill("#opt-start", "2026-01-01");
   await page.fill("#opt-end", "2026-01-05");
   await page.click("#import-btn");
-  await expect(status).toContainText("Imported into NX_Pricehistory_1: 2 OK.");
+  await expect(status).toContainText("Imported into NX_Pricehistory_1: 2 ok.");
   const t = await fake<{ headers: string[]; rows: unknown[][] }>(page, `__fake.dumpTable("NX_Pricehistory_1")`);
-  expect(t.headers.slice(0, 4)).toEqual(["Ticker", "Status", "date", "open"]);
+  expect(t.headers.slice(0, 4)).toEqual(["ticker", "status", "date", "open"]);
   expect(t.rows).toHaveLength(10); // 5 days, end day included, for 2 tickers
   expect(await fake<string>(page, `__fake.cell("A1").value`)).toContain("Price history · from 2026-01-01, to 2026-01-05");
   expect(api.seen.find((c) => c.path === "/api/v1/market/history/")?.query).toBe("?ticker=AAPL&start=2026-01-01&end=2026-01-06");
@@ -143,9 +144,9 @@ test("price history over a date range, and cell formulas", async ({ page }) => {
   await expect(page.locator("#estimate")).toHaveText(/^1 ticker: up to 3 units/);
   await page.evaluate(`__fake.selection = "K1"`);
   await page.click("#import-btn");
-  await expect(status).toContainText("Imported into NX_Financials_1: 1 OK.");
+  await expect(status).toContainText("Imported into NX_Financials_1: 1 ok.");
   const fin = await fake<{ headers: string[]; rows: unknown[][] }>(page, `__fake.dumpTable("NX_Financials_1")`);
-  expect(fin.headers).toEqual(["Ticker", "Status", "period_end", "fiscal_year", "fiscal_period", "revenue"]);
+  expect(fin.headers).toEqual(["ticker", "status", "period_end", "fiscal_year", "fiscal_period", "revenue"]);
   expect(fin.rows.map((r) => r[5])).toEqual([120, 100]);
   await page.screenshot({ path: "test-results/taskpane-financials.png", fullPage: true });
 

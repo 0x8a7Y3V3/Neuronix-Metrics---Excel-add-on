@@ -22,10 +22,25 @@ const DATE_TIME = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+
 
 type Flat = Record<string, unknown>;
 
+/** Data fields named like the first two columns are written as data.ticker and data.status. */
+const RESERVED = new Set(["ticker", "status"]);
+
 /**
- * Turns API answers into one table: Ticker, Status, then the data columns in
- * the order they first appear. Each dataset's shape (shared with the Sheets
- * add-on) decides the rows; one bad ticker gives one row with its error.
+ * The status column's text, the same words as the Google Sheets add-on
+ * (which also has "ok (cached)"; the pane always fetches).
+ */
+export function statusText(r: TickerResult): string {
+  if (r.ok) return "ok";
+  if (r.reason === "not-found") return "not found";
+  if (r.reason === "not-fetched") return `not fetched: ${r.error}`;
+  return `error: ${r.error}`;
+}
+
+/**
+ * Turns API answers into one table with the Google Sheets add-on's headers:
+ * ticker, status, then the data columns in the order they first appear. Each
+ * dataset's shape (shared with the Sheets add-on) decides the rows; one bad
+ * ticker gives one row with its status.
  */
 export function shapeTable(dataset: DatasetDef, results: readonly TickerResult[], options: Options): ShapedTable {
   const columns: string[] = [];
@@ -34,21 +49,21 @@ export function shapeTable(dataset: DatasetDef, results: readonly TickerResult[]
 
   for (const r of results) {
     if (!r.ok) {
-      records.push({ ticker: r.ticker, status: r.error, flat: {} });
+      records.push({ ticker: r.ticker, status: statusText(r), flat: {} });
       continue;
     }
     const table = dataset.shape(r.data, options);
-    if (table.rows.length === 0) {
-      records.push({ ticker: r.ticker, status: "No data", flat: {} });
-      continue;
-    }
     for (const col of table.columns) {
-      if (col.toLowerCase() !== "ticker" && !seen.has(col)) {
+      if (!seen.has(col)) {
         seen.add(col);
         columns.push(col);
       }
     }
-    for (const flat of table.rows) records.push({ ticker: r.ticker, status: "OK", flat });
+    if (table.rows.length === 0) {
+      records.push({ ticker: r.ticker, status: "ok (no rows)", flat: {} });
+      continue;
+    }
+    for (const flat of table.rows) records.push({ ticker: r.ticker, status: "ok", flat });
   }
 
   // Columns whose filled values are all ISO dates become real Excel dates.
@@ -63,7 +78,8 @@ export function shapeTable(dataset: DatasetDef, results: readonly TickerResult[]
     null,
     ...kinds.map((k) => (k === "date" ? DATE_FORMAT : k === "datetime" ? DATETIME_FORMAT : null)),
   ];
-  return { headers: uniqueHeaders(["Ticker", "Status", ...columns]), rows, formats };
+  const dataHeaders = columns.map((c) => (RESERVED.has(c) ? `data.${c}` : c));
+  return { headers: uniqueHeaders(["ticker", "status", ...dataHeaders]), rows, formats };
 }
 
 /** Excel table headers must be unique regardless of case. */
