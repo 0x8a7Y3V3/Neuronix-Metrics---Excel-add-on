@@ -155,3 +155,20 @@ describe("import records", () => {
     expect(parseRecords(JSON.stringify([{ tableName: 1 }]))).toEqual([]);
   });
 });
+
+describe("writeHeaderRow", () => {
+  it("writes headers at the selection", async () => {
+    fake.selection = "B2";
+    expect(await wb.writeHeaderRow(["Ticker", "Quantity"], no)).toBe("written");
+    expect([fake.cell("B2")?.value, fake.cell("C2")?.value]).toEqual(["Ticker", "Quantity"]);
+  });
+
+  it("asks before writing over data", async () => {
+    fake.setCell("C2", "keep");
+    fake.selection = "B2";
+    expect(await wb.writeHeaderRow(["Ticker", "Quantity"], no)).toBe("declined");
+    expect(fake.cell("C2")?.value).toBe("keep");
+    expect(await wb.writeHeaderRow(["Ticker", "Quantity"], yes)).toBe("written");
+    expect(fake.cell("C2")?.value).toBe("Quantity");
+  });
+});

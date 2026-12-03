@@ -24,7 +24,7 @@ function httpsOrigin(value, key) {
 /**
  * @param {unknown} raw parsed JSON from the config file
  * @returns {{apiOrigin: string, apiBasePath: string, authHeader: string, authScheme: string,
- *   addinHost: string, addinId: string, supportUrl: string}}
+ *   addinHost: string, addinId: string, supportUrl: string, holdingsAnalysis: boolean}}
  */
 export function normalizeConfig(raw) {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
@@ -64,6 +64,9 @@ export function normalizeConfig(raw) {
     throw new Error('"supportUrl" must be an https URL.');
   }
 
+  const holdingsAnalysis = c.holdingsAnalysis === undefined ? false : c.holdingsAnalysis;
+  if (typeof holdingsAnalysis !== "boolean") throw new Error('"holdingsAnalysis" must be true or false.');
+
   return {
     apiOrigin,
     apiBasePath,
@@ -72,6 +75,7 @@ export function normalizeConfig(raw) {
     addinHost,
     addinId: c.addinId.toLowerCase(),
     supportUrl,
+    holdingsAnalysis,
   };
 }
 
@@ -82,6 +86,7 @@ export function runtimeConfig(config) {
     apiBasePath: config.apiBasePath,
     authHeader: config.authHeader,
     authScheme: config.authScheme,
+    holdingsAnalysis: config.holdingsAnalysis,
   };
 }
 

@@ -49,6 +49,27 @@ export class Workbook {
     });
   }
 
+  /** Writes one row of headers at the selected cell, asking first if a cell holds data. */
+  writeHeaderRow(headers: string[], confirm: Confirm): Promise<"written" | "declined"> {
+    return this.run(async (ctx) => {
+      const selected = ctx.workbook.getSelectedRange();
+      selected.load("address");
+      const sheet = selected.worksheet;
+      await ctx.sync();
+      const start = parseAddress(selected.address);
+      const range = sheet.getRange(boxAddress({ row: start.row, col: start.col, rows: 1, cols: headers.length }));
+      const used = range.getUsedRangeOrNullObject(true);
+      used.load("address");
+      await ctx.sync();
+      if (!used.isNullObject && !(await confirm("Cells there already hold data. Write the headers over them?"))) {
+        return "declined" as const;
+      }
+      range.values = [headers];
+      await ctx.sync();
+      return "written" as const;
+    });
+  }
+
   /** Writes a new table with its note above it, starting at the selected cell. */
   writeNew(input: WriteInput, confirm: Confirm): Promise<WriteOutcome> {
     return this.run(async (ctx) => {

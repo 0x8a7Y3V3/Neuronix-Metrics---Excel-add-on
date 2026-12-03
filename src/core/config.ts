@@ -5,6 +5,8 @@ export interface RuntimeConfig {
   authHeader: string;
   /** Word before the key, such as "Bearer"; empty to send the bare key. */
   authScheme: string;
+  /** Turns on holdings analysis once Neuronix has an endpoint for it. */
+  holdingsAnalysis: boolean;
 }
 
 declare const __NEURONIX_CONFIG__: RuntimeConfig;

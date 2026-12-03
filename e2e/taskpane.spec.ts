@@ -155,3 +155,34 @@ test("a rejected key is not saved", async ({ page }) => {
   expect(await fake<number>(page, `__storage.size`)).toBe(0);
   await expect(page.locator("#import")).toBeHidden();
 });
+
+test("holdings are read and checked, but analysis is coming soon", async ({ page }) => {
+  const api = await openPane(page);
+  await expect(page.locator("#holdings .badge")).toHaveText("Coming soon");
+  await expect(page.locator("#holdings-analyze")).toBeDisabled();
+
+  // Insert headers at A1, then fill rows the way a person would.
+  await page.click("#holdings-template");
+  await expect(page.locator("#status")).toContainText("Headers inserted.");
+  expect(await fake<string>(page, `__fake.cell("C1").value`)).toBe("Weight %");
+  await page.evaluate(`
+    __fake.setCell("A2", "aapl"); __fake.setCell("C2", 60);
+    __fake.setCell("A3", "MSFT"); __fake.setCell("C3", 30);
+    __fake.setCell("A4", "bad ticker!"); __fake.setCell("C4", 10);
+    __fake.selection = "A1:F4";
+  `);
+  await page.click("#holdings-read");
+  await expect(page.locator("#holdings-summary")).toHaveText("2 holdings, 2 notes.");
+  await expect(page.locator("#holdings-warnings li")).toHaveText([
+    'Row 4: "bad ticker!" is not a ticker; row skipped.',
+    "Weights add up to 90.0%, not 100%.",
+  ]);
+  const payload = JSON.parse((await page.locator("#holdings-json").textContent()) ?? "{}");
+  expect(payload).toMatchObject({ schema_version: 1, source: "excel", holdings: [{ ticker: "AAPL", weight: 0.6 }, { ticker: "MSFT", weight: 0.3 }] });
+  await page.locator("#holdings details summary").click();
+  await page.screenshot({ path: "test-results/taskpane-holdings.png", fullPage: true });
+
+  // Reading holdings stays in Excel: no API call, and Analyze stays off.
+  await expect(page.locator("#holdings-analyze")).toBeDisabled();
+  expect(api.seen).toHaveLength(0);
+});

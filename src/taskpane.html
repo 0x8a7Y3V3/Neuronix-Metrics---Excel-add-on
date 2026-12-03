@@ -63,6 +63,23 @@
         <p class="hint">Field names match the headers of imported tables. Each ticker and dataset costs units once, then is reused for an hour (a minute for quotes).</p>
       </section>
 
+      <section id="holdings" aria-labelledby="holdings-title">
+        <h2 id="holdings-title">Holdings <span class="badge">Coming soon</span></h2>
+        <p>Select a range of your holdings, header row included, to check it for analysis. Columns: Ticker, and Quantity or Weight; Cost basis, Currency and Account are optional.</p>
+        <button type="button" id="holdings-template" class="secondary">Insert headers</button>
+        <button type="button" id="holdings-read" class="secondary">Read selected holdings</button>
+        <div id="holdings-result" hidden>
+          <p id="holdings-summary" aria-live="polite"></p>
+          <ul id="holdings-warnings"></ul>
+          <details>
+            <summary>Data that will be sent</summary>
+            <pre id="holdings-json"></pre>
+          </details>
+        </div>
+        <button type="button" id="holdings-analyze" disabled>Analyze</button>
+        <p class="hint" id="holdings-hint">Holdings analysis is coming soon to Neuronix Metrics. Reading a selection stays in Excel and sends nothing.</p>
+      </section>
+
       <section id="imports" aria-labelledby="imports-title" hidden>
         <h2 id="imports-title">Imports in this workbook</h2>
         <ul id="import-list"></ul>
