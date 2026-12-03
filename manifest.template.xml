@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Template for the add-in's XML manifest. The build replaces the __PLACEHOLDERS__
+  with values from your local config and writes dist/manifest.xml.
+  Do not put real host names into this file.
+-->
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+           xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
+           xsi:type="TaskPaneApp">
+  <Id>__ADDIN_ID__</Id>
+  <Version>__VERSION__</Version>
+  <ProviderName>Neuronix Metrics</ProviderName>
+  <DefaultLocale>en-US</DefaultLocale>
+  <DisplayName DefaultValue="__DISPLAY_NAME__"/>
+  <Description DefaultValue="Import Neuronix Metrics data into Excel tables, with the cost shown before each import."/>
+  <IconUrl DefaultValue="__ADDIN_HOST__/assets/icon-32.png"/>
+  <HighResolutionIconUrl DefaultValue="__ADDIN_HOST__/assets/icon-64.png"/>
+  <SupportUrl DefaultValue="__SUPPORT_URL__"/>
+  <AppDomains>
+    <AppDomain>__ADDIN_HOST__</AppDomain>
+  </AppDomains>
+  <Hosts>
+    <Host Name="Workbook"/>
+  </Hosts>
+  <Requirements>
+    <Sets DefaultMinVersion="1.1">
+      <Set Name="ExcelApi" MinVersion="1.4"/>
+    </Sets>
+  </Requirements>
+  <DefaultSettings>
+    <SourceLocation DefaultValue="__ADDIN_HOST__/taskpane.html"/>
+  </DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Hosts>
+      <Host xsi:type="Workbook">
+        <DesktopFormFactor>
+          <GetStarted>
+            <Title resid="GetStarted.Title"/>
+            <Description resid="GetStarted.Description"/>
+            <LearnMoreUrl resid="GetStarted.LearnMoreUrl"/>
+          </GetStarted>
+          <FunctionFile resid="Commands.Url"/>
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <OfficeTab id="TabHome">
+              <Group id="Neuronix.Group">
+                <Label resid="Group.Label"/>
+                <Icon>
+                  <bt:Image size="16" resid="Icon.16x16"/>
+                  <bt:Image size="32" resid="Icon.32x32"/>
+                  <bt:Image size="80" resid="Icon.80x80"/>
+                </Icon>
+                <Control xsi:type="Button" id="Neuronix.OpenPane">
+                  <Label resid="OpenPane.Label"/>
+                  <Supertip>
+                    <Title resid="OpenPane.Label"/>
+                    <Description resid="OpenPane.Tooltip"/>
+                  </Supertip>
+                  <Icon>
+                    <bt:Image size="16" resid="Icon.16x16"/>
+                    <bt:Image size="32" resid="Icon.32x32"/>
+                    <bt:Image size="80" resid="Icon.80x80"/>
+                  </Icon>
+                  <Action xsi:type="ShowTaskpane">
+                    <TaskpaneId>NeuronixPane</TaskpaneId>
+                    <SourceLocation resid="Taskpane.Url"/>
+                  </Action>
+                </Control>
+              </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="Icon.16x16" DefaultValue="__ADDIN_HOST__/assets/icon-16.png"/>
+        <bt:Image id="Icon.32x32" DefaultValue="__ADDIN_HOST__/assets/icon-32.png"/>
+        <bt:Image id="Icon.80x80" DefaultValue="__ADDIN_HOST__/assets/icon-80.png"/>
+      </bt:Images>
+      <bt:Urls>
+        <bt:Url id="GetStarted.LearnMoreUrl" DefaultValue="__SUPPORT_URL__"/>
+        <bt:Url id="Commands.Url" DefaultValue="__ADDIN_HOST__/commands.html"/>
+        <bt:Url id="Taskpane.Url" DefaultValue="__ADDIN_HOST__/taskpane.html"/>
+      </bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="GetStarted.Title" DefaultValue="Neuronix Metrics is ready"/>
+        <bt:String id="Group.Label" DefaultValue="Neuronix"/>
+        <bt:String id="OpenPane.Label" DefaultValue="Neuronix Metrics"/>
+      </bt:ShortStrings>
+      <bt:LongStrings>
+        <bt:String id="GetStarted.Description" DefaultValue="Open Neuronix Metrics on the Home tab to import data into a table."/>
+        <bt:String id="OpenPane.Tooltip" DefaultValue="Open the Neuronix Metrics pane to connect your API key and import data."/>
+      </bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>

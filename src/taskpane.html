@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Neuronix Metrics</title>
+    <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Neuronix Metrics</h1>
+    </header>
+    <main id="app" aria-busy="true">
+      <section id="connect" aria-labelledby="connect-title">
+        <h2 id="connect-title">API key</h2>
+        <div id="connected" hidden>
+          <p>Connected with key <span id="key-mask"></span>.</p>
+          <button type="button" id="disconnect" class="secondary">Disconnect</button>
+        </div>
+        <form id="connect-form" hidden>
+          <label for="api-key">Your Neuronix Metrics API key</label>
+          <input id="api-key" type="password" autocomplete="off" spellcheck="false" required />
+          <button type="submit" id="connect-btn">Test and save</button>
+          <p class="hint">The test fetches Ratios for one company, about 2 units. The key is kept on this device only, never in the workbook.</p>
+        </form>
+      </section>
+
+      <section id="import" aria-labelledby="import-title" hidden>
+        <h2 id="import-title">Import</h2>
+        <label for="dataset">Dataset</label>
+        <select id="dataset"></select>
+        <label for="tickers">Tickers</label>
+        <textarea id="tickers" rows="4" placeholder="AAPL, MSFT, NVDA" spellcheck="false"></textarea>
+        <button type="button" id="use-selection" class="secondary">Use selected cells</button>
+        <p id="estimate" aria-live="polite"></p>
+        <p class="hint">The table starts at the selected cell.</p>
+        <button type="button" id="import-btn">Import</button>
+      </section>
+
+      <section id="progress" hidden aria-live="polite">
+        <progress id="progress-bar" max="1" value="0"></progress>
+        <span id="progress-text"></span>
+        <button type="button" id="cancel" class="secondary">Cancel</button>
+      </section>
+
+      <section id="confirm" hidden role="alertdialog" aria-labelledby="confirm-text">
+        <p id="confirm-text"></p>
+        <button type="button" id="confirm-yes">Overwrite</button>
+        <button type="button" id="confirm-no" class="secondary">Cancel</button>
+      </section>
+
+      <p id="status" role="status"></p>
+
+      <section id="imports" aria-labelledby="imports-title" hidden>
+        <h2 id="imports-title">Imports in this workbook</h2>
+        <ul id="import-list"></ul>
+        <button type="button" id="refresh-all" class="secondary">Refresh all</button>
+      </section>
+    </main>
+    <script type="module" src="./taskpane/main.ts"></script>
+  </body>
+</html>

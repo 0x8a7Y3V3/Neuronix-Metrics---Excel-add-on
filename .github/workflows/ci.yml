@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci --ignore-scripts
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build with the example config (includes the leak check of dist/)
+        run: npm run build:example
+
+      - name: Validate the manifest with Microsoft's validator
+        run: npm run validate:manifest
+
+      - name: Install Chromium for the pane tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Pane tests (fake Excel, stub API)
+        run: npm run test:e2e
+
+      - name: Upload pane screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: taskpane-screenshots
+          path: test-results/*.png
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Leak check (working tree)
+        run: node scripts/check-leaks.mjs
+
+      - name: Leak check (commits and identities in this pull request)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-leaks.mjs --range "origin/${BASE_REF}..${HEAD_SHA}"
+
+      - name: Secret scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

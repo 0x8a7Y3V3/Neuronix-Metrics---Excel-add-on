@@ -1,0 +1,10 @@
+{
+  "apiOrigin": "https://api.example.com",
+  "apiBasePath": "/api/v1",
+  "authHeader": "Authorization",
+  "authScheme": "Bearer",
+  "addinHost": "https://addin.example.com",
+  "addinId": "00000000-0000-4000-8000-000000000000",
+  "supportUrl": "https://www.example.com/support",
+  "forbiddenStrings": ["replace-me-with-an-internal-hostname-or-prefix"]
+}
