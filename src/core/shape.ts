@@ -1,12 +1,13 @@
-import type { DatasetSpec, DateRange, Row } from "./datasets";
+import type { DatasetDef, Options } from "./datasets";
 import type { TickerResult } from "./importer";
+import { describeOptions } from "./options";
 
 /** A value Excel stores as is. */
-export type Cell = string | number | boolean;
+export type XlValue = string | number | boolean;
 
 export interface ShapedTable {
   headers: string[];
-  rows: Cell[][];
+  rows: XlValue[][];
   /** Excel number format per column, or null to leave the column alone. */
   formats: (string | null)[];
 }
@@ -19,48 +20,43 @@ const DATETIME_FORMAT = "yyyy-mm-dd hh:mm";
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DATE_TIME = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/;
 
+type Flat = Record<string, unknown>;
+
 /**
  * Turns API answers into one table: Ticker, Status, then the data columns in
- * the order they first appear. One bad ticker gives one row with its error.
+ * the order they first appear. Each dataset's shape (shared with the Sheets
+ * add-on) decides the rows; one bad ticker gives one row with its error.
  */
-export function shapeTable(dataset: DatasetSpec, results: readonly TickerResult[], range?: DateRange): ShapedTable {
+export function shapeTable(dataset: DatasetDef, results: readonly TickerResult[], options: Options): ShapedTable {
   const columns: string[] = [];
   const seen = new Set<string>();
-  const records: { ticker: string; status: string; flat: Row }[] = [];
-
-  const addColumns = (flat: Row) => {
-    for (const key of flat.keys()) {
-      if (!seen.has(key)) {
-        seen.add(key);
-        columns.push(key);
-      }
-    }
-  };
+  const records: { ticker: string; status: string; flat: Flat }[] = [];
 
   for (const r of results) {
     if (!r.ok) {
-      records.push({ ticker: r.ticker, status: r.error, flat: new Map() });
+      records.push({ ticker: r.ticker, status: r.error, flat: {} });
       continue;
     }
-    let rows = dataset.extract(r.data);
-    if (dataset.dateRange?.endExclusive && range) rows = rows.filter((row) => !isAfter(row.get("date"), range.end));
-    if (rows.length === 0) {
-      records.push({ ticker: r.ticker, status: "No data", flat: new Map() });
+    const table = dataset.shape(r.data, options);
+    if (table.rows.length === 0) {
+      records.push({ ticker: r.ticker, status: "No data", flat: {} });
       continue;
     }
-    for (const flat of rows) {
-      flat.delete("ticker");
-      addColumns(flat);
-      records.push({ ticker: r.ticker, status: "OK", flat });
+    for (const col of table.columns) {
+      if (col.toLowerCase() !== "ticker" && !seen.has(col)) {
+        seen.add(col);
+        columns.push(col);
+      }
     }
+    for (const flat of table.rows) records.push({ ticker: r.ticker, status: "OK", flat });
   }
 
   // Columns whose filled values are all ISO dates become real Excel dates.
-  const kinds = columns.map((col) => dateKind(records.map((rec) => rec.flat.get(col))));
+  const kinds = columns.map((col) => dateKind(records.map((rec) => rec.flat[col])));
   const rows = records.map((rec) => [
     toCell(rec.ticker),
     toCell(rec.status),
-    ...columns.map((col, i) => toCell(rec.flat.get(col), kinds[i])),
+    ...columns.map((col, i) => toCell(rec.flat[col], kinds[i])),
   ]);
   const formats = [
     null,
@@ -79,11 +75,6 @@ export function uniqueHeaders(names: readonly string[]): string[] {
     used.add(candidate.toLowerCase());
     return candidate;
   });
-}
-
-/** True when a YYYY-MM-DD... value falls after the given day. */
-function isAfter(value: unknown, day: string): boolean {
-  return typeof value === "string" && value.slice(0, 10) > day;
 }
 
 type DateKind = "date" | "datetime" | undefined;
@@ -109,7 +100,7 @@ export function excelSerial(iso: string): number {
   return ms / 86_400_000 + 25_569;
 }
 
-export function toCell(value: unknown, kind?: DateKind): Cell {
+export function toCell(value: unknown, kind?: DateKind): XlValue {
   if (value === null || value === undefined) return "";
   if (typeof value === "number") return Number.isFinite(value) ? value : "";
   if (typeof value === "boolean") return value;
@@ -133,8 +124,8 @@ export function safeText(text: string): string {
 }
 
 /** The line written above each table. */
-export function sourceNote(dataset: DatasetSpec, fetchedAt: Date, range?: DateRange): string {
+export function sourceNote(dataset: DatasetDef, fetchedAt: Date, options: Options): string {
   const t = fetchedAt.toISOString().slice(0, 16).replace("T", " ");
-  const span = range ? ` · ${range.start} to ${range.end}` : "";
-  return `Neuronix Metrics · ${dataset.label}${span} · fetched ${t} UTC`;
+  const described = describeOptions(dataset, options);
+  return `Neuronix Metrics · ${dataset.label}${described ? ` · ${described}` : ""} · fetched ${t} UTC`;
 }

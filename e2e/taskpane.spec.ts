@@ -116,35 +116,60 @@ test("price history over a date range, and cell formulas", async ({ page }) => {
 
   // Price history shows date fields; a backwards range is refused before any call.
   await page.selectOption("#dataset", "history");
-  await expect(page.locator("#date-range")).toBeVisible();
+  await expect(page.locator("#options")).toBeVisible();
   await page.fill("#tickers", "AAPL MSFT");
-  await page.fill("#start-date", "2026-02-01");
-  await page.fill("#end-date", "2026-01-01");
-  await expect(page.locator("#estimate")).toHaveText("The start date is after the end date.");
+  await page.fill("#opt-start", "2026-02-01");
+  await page.fill("#opt-end", "2026-01-01");
+  await expect(page.locator("#estimate")).toHaveText("Price history: the start date must be before the end date.");
   await expect(page.locator("#import-btn")).toBeDisabled();
 
-  await page.fill("#start-date", "2026-01-01");
-  await page.fill("#end-date", "2026-01-05");
+  await page.fill("#opt-start", "2026-01-01");
+  await page.fill("#opt-end", "2026-01-05");
   await page.click("#import-btn");
   await expect(status).toContainText("Imported into NX_Pricehistory_1: 2 OK.");
   const t = await fake<{ headers: string[]; rows: unknown[][] }>(page, `__fake.dumpTable("NX_Pricehistory_1")`);
   expect(t.headers.slice(0, 4)).toEqual(["Ticker", "Status", "date", "open"]);
   expect(t.rows).toHaveLength(10); // 5 days, end day included, for 2 tickers
-  expect(await fake<string>(page, `__fake.cell("A1").value`)).toContain("Price history · 2026-01-01 to 2026-01-05");
+  expect(await fake<string>(page, `__fake.cell("A1").value`)).toContain("Price history · from 2026-01-01, to 2026-01-05");
   expect(api.seen.find((c) => c.path === "/api/v1/market/history/")?.query).toBe("?ticker=AAPL&start=2026-01-01&end=2026-01-06");
-  await expect(page.locator("#import-list .meta")).toContainText("2026-01-01 to 2026-01-05");
+  await expect(page.locator("#import-list .meta")).toContainText("from 2026-01-01, to 2026-01-05");
   await page.screenshot({ path: "test-results/taskpane-history.png", fullPage: true });
 
-  // =NEURONIX.GET reads the saved key and shares answers between cells.
-  const call = (args: string) => fake<unknown>(page, `__functions.get("GET")(${args}).catch((e) => "error " + e.code + " " + e.message)`);
-  expect(await call(`"AAPL", "pe_ratio"`)).toBe(28.1);
-  expect(await call(`"aapl", "gross_margin"`)).toBe(0.5);
-  expect(await call(`"AAPL", "price", "quote"`)).toBe(231.5);
-  expect(await call(`"ZZZZ", "pe_ratio"`)).toBe("error #VALUE! Not found.");
+  // Financials take a period view: quarterly gives one row per quarter.
+  await page.selectOption("#dataset", "financials");
+  await expect(page.locator("#opt-period")).toHaveValue("annual");
+  await page.selectOption("#opt-period", "quarterly");
+  await page.fill("#tickers", "AAPL");
+  await expect(page.locator("#estimate")).toHaveText(/^1 ticker: up to 3 units/);
+  await page.evaluate(`__fake.selection = "K1"`);
+  await page.click("#import-btn");
+  await expect(status).toContainText("Imported into NX_Financials_1: 1 OK.");
+  const fin = await fake<{ headers: string[]; rows: unknown[][] }>(page, `__fake.dumpTable("NX_Financials_1")`);
+  expect(fin.headers).toEqual(["Ticker", "Status", "period_end", "fiscal_year", "fiscal_period", "revenue"]);
+  expect(fin.rows.map((r) => r[5])).toEqual([120, 100]);
+  await page.screenshot({ path: "test-results/taskpane-financials.png", fullPage: true });
+
+  // The formulas read the saved key and share answers between cells.
+  const call = (fn: string, args: string) =>
+    fake<unknown>(page, `__functions.get("${fn}")(${args}).catch((e) => "error " + e.code + " " + e.message)`);
+  expect(await call("GET", `"AAPL", "pe_ratio"`)).toEqual([[28.1]]);
+  expect(await call("GET", `[["aapl"], ["MSFT"], ["ZZZZ"]], "gross_margin"`)).toEqual([[0.5], [0.5], ["#N/A: not found"]]);
+  expect(await call("GET", `"AAPL", "price"`)).toEqual([[231.5]]);
+  expect(await call("GET", `"ZZZZ", "pe_ratio"`)).toBe("error #N/A not found");
   expect(api.seen.filter((c) => c.path === "/api/v1/companies/AAPL/ratios/")).toHaveLength(1);
+  expect(await call("TABLE", `"AAPL", "financials", "quarterly"`)).toEqual([
+    ["period_end", "fiscal_year", "fiscal_period", "revenue"],
+    ["2025-12-27", 2026, "Q1", 120],
+    ["2025-09-27", 2025, "Q4", 100],
+  ]);
+  expect(await call("HISTORY", `"AAPL", "2026-01-01", "2026-01-02"`)).toEqual([
+    ["date", "open", "high", "low", "close", "adjusted_close", "volume"],
+    ["2026-01-01", 10, 11, 9, 10.5, 10.5, 1000],
+    ["2026-01-02", 10, 11, 9, 10.5, 10.5, 1000],
+  ]);
 
   await page.click("#disconnect");
-  expect(await call(`"AAPL", "pe_ratio"`)).toBe("error #N/A Connect your API key in the Neuronix Metrics pane.");
+  expect(await call("GET", `"AAPL", "pe_ratio"`)).toBe("error #N/A Connect your API key in the Neuronix Metrics pane.");
 });
 
 test("a rejected key is not saved", async ({ page }) => {
@@ -172,7 +197,7 @@ test("holdings are read and checked, but analysis is coming soon", async ({ page
     __fake.selection = "A1:F4";
   `);
   await page.click("#holdings-read");
-  await expect(page.locator("#holdings-summary")).toHaveText("2 holdings, 2 notes.");
+  await expect(page.locator("#holdings-summary")).toHaveText("2 holdings, 2 tickers.");
   await expect(page.locator("#holdings-warnings li")).toHaveText([
     'Row 4: "bad ticker!" is not a ticker; row skipped.',
     "Weights add up to 90.0%, not 100%.",

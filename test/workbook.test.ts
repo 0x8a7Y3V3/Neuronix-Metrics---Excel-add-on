@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { flatten, type DatasetSpec } from "../src/core/datasets";
+import { getDataset } from "../src/core/datasets";
 import { shapeTable, sourceNote } from "../src/core/shape";
 import type { TickerResult } from "../src/core/importer";
 import { Workbook, type ExcelRun } from "../src/excel/workbook";
@@ -7,20 +7,12 @@ import { boxAddress, chunkRows, columnLetters, parseAddress, uniqueTableName } f
 import { parseRecords } from "../src/excel/records";
 import { FakeWorkbook } from "./fakes/fake-excel";
 
-/** A plain one-row dataset, so these tests are about Excel, not about any API shape. */
-const ratios: DatasetSpec = {
-  id: "ratios",
-  label: "Ratios",
-  path: "/companies/{ticker}/ratios/",
-  shape: "record",
-  unitsPerRequest: 2,
-  cacheSeconds: 60,
-  extract: (d) => [flatten(d)],
-};
+/** Quotes: one plain row per ticker, so these tests are about Excel, not about any API shape. */
+const ratios = { ...getDataset("quote"), label: "Ratios" };
 const when = new Date(Date.UTC(2026, 11, 3, 16, 5));
 
 function input(results: TickerResult[]) {
-  return { table: shapeTable(ratios, results), note: sourceNote(ratios, when), label: ratios.label };
+  return { table: shapeTable(ratios, results, {}), note: sourceNote(ratios, when, {}), label: ratios.label };
 }
 
 const three: TickerResult[] = [
@@ -142,7 +134,7 @@ describe("Workbook.refresh", () => {
 
 describe("import records", () => {
   it("saves, replaces and forgets records in the workbook settings", async () => {
-    const rec = { tableName: "NX_Ratios_1", datasetId: "ratios", tickers: ["AAPL"], createdAt: "a", refreshedAt: "a" };
+    const rec = { tableName: "NX_Ratios_1", datasetId: "ratios", tickers: ["AAPL"], options: {}, createdAt: "a", refreshedAt: "a" };
     await wb.saveRecord(rec);
     await wb.saveRecord({ ...rec, refreshedAt: "b" });
     expect(await wb.loadRecords()).toEqual([{ ...rec, refreshedAt: "b" }]);

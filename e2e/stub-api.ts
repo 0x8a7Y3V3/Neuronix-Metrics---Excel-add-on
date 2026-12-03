@@ -24,12 +24,31 @@ const PE: Record<string, number> = { AAPL: 28.1, MSFT: 33.4, NVDA: 51.2 };
 const ratios = (ticker: string) => ({
   ticker,
   currency: "USD",
-  source: "made up",
   ratios: [
     { key: "pe_ratio", label: "P/E", value: PE[ticker] },
     { key: "gross_margin", label: "Gross margin", value: 0.5 },
   ],
   health_history: [{ year: 2025, value: 1 }],
+});
+
+/** Made-up statements: one annual and two quarterly periods. */
+const financials = (ticker: string) => ({
+  ticker,
+  annual: [{ statement: "income", metrics: [{ key: "revenue", observations: [{ period_end: "2025-09-27", fiscal_year: 2025, fiscal_period: "FY", value: 400 }] }] }],
+  quarterly: [
+    {
+      statement: "income",
+      metrics: [
+        {
+          key: "revenue",
+          observations: [
+            { period_end: "2025-12-27", fiscal_year: 2026, fiscal_period: "Q1", value: 120 },
+            { period_end: "2025-09-27", fiscal_year: 2025, fiscal_period: "Q4", value: 100 },
+          ],
+        },
+      ],
+    },
+  ],
 });
 
 /** Made-up daily prices; like the API, end is not included. */
@@ -63,10 +82,11 @@ export function createStubApi() {
     const q = url.searchParams;
     let data: unknown;
     let units = 2;
-    const company = /^\/api\/v1\/companies\/([^/]+)\/(?:(ratios)\/)?$/.exec(url.pathname);
+    const company = /^\/api\/v1\/companies\/([^/]+)\/(?:(ratios|financials)\/)?$/.exec(url.pathname);
     if (company && PE[company[1]!] !== undefined) {
-      data = company[2] ? ratios(company[1]!) : { ticker: company[1], name: "Made-up Inc." };
-      units = company[2] ? 2 : 1;
+      const t = company[1]!;
+      data = company[2] === "ratios" ? ratios(t) : company[2] === "financials" ? financials(t) : { ticker: t, name: "Made-up Inc." };
+      units = company[2] === "financials" ? 3 : company[2] ? 2 : 1;
     } else if (url.pathname === "/api/v1/market/quote/" && PE[q.get("ticker") ?? ""] !== undefined) {
       data = { ticker: q.get("ticker"), price: 231.5, currency: "USD", observed_at: "2026-12-03T15:59:00Z" };
       units = 1;

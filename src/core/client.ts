@@ -1,5 +1,4 @@
 import type { RuntimeConfig } from "./config";
-import { requestPath, type DatasetSpec, type DateRange } from "./datasets";
 import { realClock, type Clock } from "./pacer";
 
 /** The slice of the Fetch API the client uses, so tests can pass a fake. */
@@ -83,10 +82,6 @@ export class NeuronixClient {
     this.baseBackoffMs = options.baseBackoffMs ?? 1_000;
   }
 
-  urlFor(dataset: DatasetSpec, ticker: string, range?: DateRange): string {
-    return this.url(requestPath(dataset, ticker, range));
-  }
-
   url(path: string): string {
     return `${this.config.apiOrigin}${this.config.apiBasePath}${path}`;
   }
@@ -97,8 +92,9 @@ export class NeuronixClient {
     return { Accept: "application/json", [this.config.authHeader]: value };
   }
 
-  fetchDataset(dataset: DatasetSpec, ticker: string, range?: DateRange, signal?: AbortSignal): Promise<ApiResult> {
-    return this.get(this.urlFor(dataset, ticker, range), signal);
+  /** GETs a path from a dataset's path(), such as "/companies/AAPL/ratios/". */
+  fetchPath(path: string, signal?: AbortSignal): Promise<ApiResult> {
+    return this.get(this.url(path), signal);
   }
 
   /** GET with retries on rate limits, server errors and network failures. */

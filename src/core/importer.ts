@@ -50,7 +50,7 @@ export async function runImport(
         return;
       }
       try {
-        const res = await client.fetchDataset(plan.dataset, ticker, plan.range, options.signal);
+        const res = await client.fetchPath(plan.dataset.path(ticker, plan.options), options.signal);
         results[i] = { ticker, ok: true, data: res.data };
         unitsCharged += res.usage.unitsCharged ?? 0;
         if (res.usage.quotaRemaining !== undefined) usage.quotaRemaining = res.usage.quotaRemaining;

@@ -1,46 +1,41 @@
-/** Parses tickers typed by the analyst or read from selected cells. */
-
-/** The API's ticker pattern, applied after upper-casing. */
-const TICKER = /^[A-Z][A-Z0-9.-]{0,9}$/;
-
+// Kept in step with the Google Sheets add-on's src/core/tickers.ts: change both together.
 export interface ParsedTickers {
   tickers: string[];
   invalid: string[];
   duplicates: number;
+  /** True when the list was cut at the limit */
+  truncated: boolean;
 }
 
-export function parseTickers(input: string | readonly unknown[]): ParsedTickers {
-  const raw: string[] = [];
-  const pieces = typeof input === "string" ? [input] : flatten(input);
-  for (const piece of pieces) {
-    for (const part of String(piece).split(/[\s,;]+/)) {
-      if (part.trim()) raw.push(part.trim().toUpperCase());
-    }
-  }
+const TICKER = /^[A-Z0-9][A-Z0-9.\-^=]{0,14}$/;
+
+/** Accepts text or cell values; splits on commas, semicolons and whitespace. */
+export function parseTickers(input: string | Array<string | number | null | undefined>, max: number): ParsedTickers {
+  const parts = (Array.isArray(input) ? input.map((v) => (v == null ? "" : String(v))).join("\n") : input)
+    .split(/[\s,;]+/)
+    .map((s) => s.trim().toUpperCase())
+    .filter(Boolean);
+
   const seen = new Set<string>();
   const tickers: string[] = [];
   const invalid: string[] = [];
   let duplicates = 0;
-  for (const t of raw) {
-    if (!TICKER.test(t)) {
-      if (!invalid.includes(t)) invalid.push(t);
+  let truncated = false;
+  for (const p of parts) {
+    if (!TICKER.test(p)) {
+      if (invalid.length < 20) invalid.push(p.slice(0, 20));
       continue;
     }
-    if (seen.has(t)) {
+    if (seen.has(p)) {
       duplicates++;
       continue;
     }
-    seen.add(t);
-    tickers.push(t);
+    if (tickers.length >= max) {
+      truncated = true;
+      continue;
+    }
+    seen.add(p);
+    tickers.push(p);
   }
-  return { tickers, invalid, duplicates };
-}
-
-function flatten(values: readonly unknown[]): unknown[] {
-  const out: unknown[] = [];
-  for (const v of values) {
-    if (Array.isArray(v)) out.push(...flatten(v));
-    else if (v !== null && v !== undefined && v !== "") out.push(v);
-  }
-  return out;
+  return { tickers, invalid, duplicates, truncated };
 }

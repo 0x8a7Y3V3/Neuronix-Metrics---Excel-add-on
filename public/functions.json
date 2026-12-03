@@ -3,14 +3,17 @@
     {
       "id": "GET",
       "name": "GET",
-      "description": "Returns one Neuronix Metrics value for a ticker, such as a ratio or the latest price.",
-      "result": { "type": "any", "dimensionality": "scalar" },
+      "description": "Returns a Neuronix Metrics value, such as a ratio or the latest price, for a ticker or for each ticker in a range.",
+      "result": {
+        "type": "any",
+        "dimensionality": "matrix"
+      },
       "parameters": [
         {
           "name": "ticker",
-          "description": "One ticker, for example \"AAPL\".",
-          "type": "string",
-          "dimensionality": "scalar"
+          "description": "A ticker such as \"AAPL\", or a range of tickers (at most 50).",
+          "type": "any",
+          "dimensionality": "matrix"
         },
         {
           "name": "field",
@@ -20,8 +23,90 @@
         },
         {
           "name": "dataset",
-          "description": "ratios (the default), valuation, sentiment, research or quote.",
+          "description": "The dataset, such as ratios, quote, valuation, valuation-v2, score, overview or sentiment. Price fields default to quote, others to ratios.",
           "type": "string",
+          "dimensionality": "scalar",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "id": "TABLE",
+      "name": "TABLE",
+      "description": "Spills a Neuronix Metrics dataset for one ticker as a table, header first.",
+      "result": {
+        "type": "any",
+        "dimensionality": "matrix"
+      },
+      "parameters": [
+        {
+          "name": "ticker",
+          "description": "One ticker, for example \"AAPL\".",
+          "type": "any",
+          "dimensionality": "scalar"
+        },
+        {
+          "name": "dataset",
+          "description": "The dataset, for example \"financials\", \"news\" or \"forecast\".",
+          "type": "string",
+          "dimensionality": "scalar"
+        },
+        {
+          "name": "option1",
+          "description": "The dataset's first option, for example a start date or \"quarterly\".",
+          "type": "any",
+          "dimensionality": "scalar",
+          "optional": true
+        },
+        {
+          "name": "option2",
+          "description": "The dataset's second option.",
+          "type": "any",
+          "dimensionality": "scalar",
+          "optional": true
+        },
+        {
+          "name": "option3",
+          "description": "The dataset's third option.",
+          "type": "any",
+          "dimensionality": "scalar",
+          "optional": true
+        },
+        {
+          "name": "option4",
+          "description": "The dataset's fourth option.",
+          "type": "any",
+          "dimensionality": "scalar",
+          "optional": true
+        }
+      ]
+    },
+    {
+      "id": "HISTORY",
+      "name": "HISTORY",
+      "description": "Spills daily prices for one ticker, both dates included.",
+      "result": {
+        "type": "any",
+        "dimensionality": "matrix"
+      },
+      "parameters": [
+        {
+          "name": "ticker",
+          "description": "One ticker, for example \"AAPL\".",
+          "type": "any",
+          "dimensionality": "scalar"
+        },
+        {
+          "name": "start",
+          "description": "First day, a date or \"YYYY-MM-DD\". Defaults to a year ago.",
+          "type": "any",
+          "dimensionality": "scalar",
+          "optional": true
+        },
+        {
+          "name": "end",
+          "description": "Last day, a date or \"YYYY-MM-DD\". Defaults to today.",
+          "type": "any",
           "dimensionality": "scalar",
           "optional": true
         }
