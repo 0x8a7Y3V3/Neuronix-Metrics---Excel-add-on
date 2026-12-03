@@ -41,6 +41,16 @@ export interface DatasetDef {
   path(ticker: string, opts: Options): string;
   /** Turns the API's answer into rows */
   shape(body: unknown, opts: Options): FlatTable;
+  /**
+   * Keeps only what `shape` reads, before the answer goes into the cache.
+   * For answers too large to cache whole.
+   */
+  compact?(body: unknown): unknown;
+  /**
+   * A first call can take longer than Google allows a cell formula (30 s),
+   * so formulas read it only from the cache and the sidebar fetches fewer at once.
+   */
+  slow?: boolean;
 }
 
 const MINUTE = 60;
@@ -163,6 +173,8 @@ export const DATASETS: readonly DatasetDef[] = [
     ],
     path: (t) => company(t, "financials"),
     shape: (b, o) => shapes.financials(b, o.period === "quarterly" ? "quarterly" : "annual"),
+    compact: shapes.compactFinancials,
+    slow: true,
   },
   {
     id: "valuation",
@@ -304,6 +316,16 @@ export const DATASETS: readonly DatasetDef[] = [
     shape: (b, o) => shapes.listAt(b, [o.part || "claims"]),
   },
 ];
+
+/** What goes into the cache for one answer. */
+export function cacheable(ds: DatasetDef, body: unknown): unknown {
+  return ds.compact ? ds.compact(body) : body;
+}
+
+/** Tickers fetched per sidebar step; fewer for slow datasets. */
+export function chunkSizeFor(ds: DatasetDef, chunkSize: number): number {
+  return ds.slow ? Math.max(1, Math.min(chunkSize, 5)) : chunkSize;
+}
 
 export function getDataset(id: string): DatasetDef {
   const found = DATASETS.find((d) => d.id === id);

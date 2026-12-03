@@ -67,7 +67,7 @@ describe("shapeTable", () => {
       quote,
       [
         { ticker: "AAPL", ok: true, data: env({ ticker: "AAPL", price: 231.5, observed_at: "2026-11-28", peers: ["ORCL", "GOOGL"] }) },
-        { ticker: "ZZZZ", ok: false, error: "Not found.", reason: "not-found" },
+        { ticker: "ZZZZ", ok: false, error: "not found", reason: "not-found" },
         { ticker: "MSFT", ok: true, data: env({ ticker: "MSFT", price: 433.4 }) },
       ],
       {},

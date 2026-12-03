@@ -17,7 +17,7 @@ function input(results: TickerResult[]) {
 
 const three: TickerResult[] = [
   { ticker: "AAPL", ok: true, data: { pe_ratio: 28.1, as_of: "2026-11-28" } },
-  { ticker: "ZZZZ", ok: false, error: "Not found.", reason: "not-found" },
+  { ticker: "ZZZZ", ok: false, error: "not found", reason: "not-found" },
   { ticker: "MSFT", ok: true, data: { pe_ratio: 33.4, as_of: "2026-11-28" } },
 ];
 

@@ -13,6 +13,7 @@
 import { ApiError, type ApiResult, type NeuronixClient } from "../core/client";
 import { getDataset, type DatasetDef, type Options } from "../core/datasets";
 import { defaultDatasetFor, FORMULA_MAX_TICKERS, formulaCell, pickField } from "../core/fields";
+import { noRowsText, notFoundText } from "../core/messages";
 import { normalizeOptions, requestSignature } from "../core/options";
 import { Pacer, realClock, type Clock } from "../core/pacer";
 import { REQUESTS_PER_MINUTE } from "../core/plan";
@@ -139,7 +140,7 @@ export class FormulaService {
     const f = await this.fetchOne(ds, ticker, opts);
     if (!f.ok) throw new FormulaError("unavailable", `${ticker}: ${f.message}`);
     const flat = ds.shape(f.data, opts);
-    if (flat.rows.length === 0) return [["no rows"]];
+    if (flat.rows.length === 0) return [[noRowsText(ds, f.data, opts)]];
     const cols = flat.columns.slice(0, TABLE_MAX_COLUMNS);
     const rows = flat.rows.slice(0, TABLE_MAX_ROWS).map((r) => cols.map((c) => out(formulaCell(r[c] ?? null))));
     return [cols.map((c) => out(formulaCell(c))), ...rows];
@@ -170,7 +171,7 @@ export class FormulaService {
     } catch (err) {
       if (err instanceof FormulaError) throw err;
       if (err instanceof ApiError && err.fatal) throw new FormulaError("unavailable", err.message);
-      if (err instanceof ApiError) return { ok: false, message: err.kind === "not-found" ? "not found" : err.message };
+      if (err instanceof ApiError) return { ok: false, message: err.kind === "not-found" ? notFoundText(ticker, err) : err.message };
       return { ok: false, message: "Could not reach Neuronix Metrics." };
     }
   }

@@ -1,5 +1,6 @@
 import type { DatasetDef, Options } from "./datasets";
 import type { TickerResult } from "./importer";
+import { noRowsText } from "./messages";
 import { describeOptions } from "./options";
 
 /** A value Excel stores as is. */
@@ -31,7 +32,7 @@ const RESERVED = new Set(["ticker", "status"]);
  */
 export function statusText(r: TickerResult): string {
   if (r.ok) return "ok";
-  if (r.reason === "not-found") return "not found";
+  if (r.reason === "not-found") return r.error;
   if (r.reason === "not-fetched") return `not fetched: ${r.error}`;
   return `error: ${r.error}`;
 }
@@ -60,7 +61,7 @@ export function shapeTable(dataset: DatasetDef, results: readonly TickerResult[]
       }
     }
     if (table.rows.length === 0) {
-      records.push({ ticker: r.ticker, status: "ok (no rows)", flat: {} });
+      records.push({ ticker: r.ticker, status: `ok (${noRowsText(dataset, r.data, options)})`, flat: {} });
       continue;
     }
     for (const flat of table.rows) records.push({ ticker: r.ticker, status: "ok", flat });

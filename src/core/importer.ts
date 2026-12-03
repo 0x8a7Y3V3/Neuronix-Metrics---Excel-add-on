@@ -1,4 +1,5 @@
 import { ApiError, type NeuronixClient, type Usage } from "./client";
+import { notFoundText } from "./messages";
 import { Pacer, type Clock } from "./pacer";
 import { REQUESTS_PER_MINUTE as REQUESTS_PER_MINUTE_DEFAULT } from "./plan";
 import type { ImportPlan } from "./plan";
@@ -58,7 +59,10 @@ export async function runImport(
       } catch (err) {
         const e = err instanceof ApiError ? err : new ApiError("network", "Could not reach Neuronix Metrics.");
         if (e.fatal) stoppedBy ??= e;
-        results[i] = { ticker, ok: false, error: e.message, reason: e.kind === "not-found" ? "not-found" : "error" };
+        results[i] =
+          e.kind === "not-found"
+            ? { ticker, ok: false, error: notFoundText(ticker, e), reason: "not-found" }
+            : { ticker, ok: false, error: e.message, reason: "error" };
       }
       done++;
       options.onProgress?.(done, total);

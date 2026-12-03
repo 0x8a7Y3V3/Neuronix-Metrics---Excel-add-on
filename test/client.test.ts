@@ -152,7 +152,7 @@ describe("runImport", () => {
     const progress: number[] = [];
     const out = await runImport(planImport(ratios, "AAPL ZZZZ MSFT", {}), client, { clock, onProgress: (d) => progress.push(d) });
     expect(out.results.map((r) => r.ok)).toEqual([true, false, true]);
-    expect(out.results[1]).toEqual({ ticker: "ZZZZ", ok: false, error: "Not found.", reason: "not-found" });
+    expect(out.results[1]).toEqual({ ticker: "ZZZZ", ok: false, error: "not found: from the server", reason: "not-found" });
     expect(out.unitsCharged).toBe(4);
     expect(out.usage.quotaRemaining).toBe(9990);
     expect(progress).toEqual([1, 2, 3]);

@@ -7,6 +7,7 @@ import { parseHoldings, summarizeHoldings, type HoldingsPayload } from "../core/
 import { comingSoonAnalyzer, HOLDINGS_HEADERS, type PaneHoldingsAnalyzer } from "../core/holdings-pane";
 import { describeOptions, initialOptions, normalizeOptions } from "../core/options";
 import type { Cell } from "../core/types";
+import { noRowsText, wantsAnnualFinancials } from "../core/messages";
 import { CONNECTION_CHECK_PATH, describeCost, planImport, type ImportPlan } from "../core/plan";
 import { shapeTable, sourceNote } from "../core/shape";
 import { createKeyStore, maskKey, type KeyStore } from "../excel/keystore";
@@ -338,10 +339,20 @@ async function fetchWithProgress(plan: ImportPlan): Promise<ImportOutcome> {
   }
 }
 
-function summary(outcome: ImportOutcome, tableName: string): string {
+function summary(outcome: ImportOutcome, tableName: string, plan: ImportPlan): string {
   const okCount = outcome.results.filter((r) => r.ok).length;
   const bad = outcome.results.length - okCount;
   const parts = [`${tableName}: ${okCount} ok${bad ? `, ${bad} with errors (see the status column)` : ""}.`];
+  if (wantsAnnualFinancials(plan.dataset, plan.options)) {
+    const quarterlyOnly = outcome.results.filter(
+      (r) => r.ok && noRowsText(plan.dataset, r.data, plan.options) === "no annual statements; try Quarterly" &&
+        plan.dataset.shape(r.data, plan.options).rows.length === 0,
+    );
+    if (quarterlyOnly.length) {
+      const who = quarterlyOnly.map((r) => r.ticker).slice(0, 5).join(", ");
+      parts.push(`No annual statements for ${who}; choose Quarterly under Periods to import their quarters.`);
+    }
+  }
   if (outcome.unitsCharged) parts.push(`Used ${outcome.unitsCharged.toLocaleString("en-US")} units.`);
   if (unitsLeft !== undefined) parts.push(`${unitsLeft.toLocaleString("en-US")} left.`);
   return parts.join(" ");
@@ -382,7 +393,7 @@ async function importNow(): Promise<void> {
       createdAt: iso,
       refreshedAt: iso,
     });
-    setStatus(`Imported into ${summary(outcome, result.tableName)}`, outcome.stoppedBy ? "error" : "ok");
+    setStatus(`Imported into ${summary(outcome, result.tableName, plan)}`, outcome.stoppedBy ? "error" : "ok");
     await renderRecords();
   } catch (err) {
     setStatus(errorText(err), "error");
@@ -421,7 +432,7 @@ async function refreshOne(record: ImportRecord): Promise<string> {
   if (result.status === "declined") return `${record.tableName}: nothing was changed.`;
   if (result.status === "blocked") return `${record.tableName}: ${result.reason}`;
   await workbook.saveRecord({ ...record, refreshedAt: fetchedAt.toISOString() });
-  return `Refreshed ${summary(outcome, record.tableName)}`;
+  return `Refreshed ${summary(outcome, record.tableName, plan)}`;
 }
 
 async function refresh(records: ImportRecord[]): Promise<void> {

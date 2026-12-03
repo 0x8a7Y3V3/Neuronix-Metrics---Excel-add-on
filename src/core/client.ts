@@ -28,6 +28,8 @@ const FATAL: ReadonlySet<ApiErrorKind> = new Set(["auth", "subscription", "quota
 
 export class ApiError extends Error {
   readonly fatal: boolean;
+  /** The API's own error message, kept for "not found" answers. */
+  apiMessage?: string;
   constructor(
     readonly kind: ApiErrorKind,
     message: string,
@@ -109,14 +111,16 @@ export class NeuronixClient {
         return await this.once(url, signal);
       } catch (err) {
         const e = toApiError(err);
-        // A timed-out request may still finish and be charged on the server,
-        // so it is never sent again: that could charge its units twice.
+        // A request with no answer (timed out or a dropped connection) may
+        // still have run and been charged on the server, so it is never sent
+        // again: that could charge its units twice. The Sheets add-on does the same.
         const canRetry =
           !e.fatal &&
           e.kind !== "timeout" &&
+          e.kind !== "network" &&
           attempt < this.maxRetries &&
           !signal?.aborted &&
-          (e.retryable || e.kind === "rate-limit" || e.kind === "server" || e.kind === "network");
+          (e.retryable || e.kind === "rate-limit" || e.kind === "server");
         if (!canRetry) throw e;
         const backoff = this.baseBackoffMs * 2 ** attempt;
         await this.clock.sleep(Math.min(e.retryAfterMs ?? backoff, MAX_RETRY_WAIT_MS));
@@ -221,7 +225,11 @@ export function errorFromResponse(
   if (status === 429) {
     return new ApiError("rate-limit", "Too many requests; slowing down.", status, code, true, retryAfterMs);
   }
-  if (status === 404) return new ApiError("not-found", code === "HISTORY_UNAVAILABLE" ? "No prices for these dates." : "Not found.", status, code);
+  if (status === 404) {
+    const e = new ApiError("not-found", code === "HISTORY_UNAVAILABLE" ? "No prices in this date range." : "Not found.", status, code);
+    if (typeof err.message === "string" && err.message.trim()) e.apiMessage = err.message.trim();
+    return e;
+  }
   if (status >= 500) return new ApiError("server", "Neuronix Metrics had a problem.", status, code, true, retryAfterMs);
   return new ApiError("bad-request", `Request refused (${code ?? status}).`, status, code, retryable, retryAfterMs);
 }

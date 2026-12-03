@@ -72,7 +72,7 @@ describe("=NEURONIX.GET", () => {
     const out = await service.get([["AAPL", "MSFT"], ["ZZZZ", ""], ["a b", "aapl"]], "pe_ratio");
     expect(out).toEqual([
       [28.1, 28.1],
-      ["#N/A: not found", ""],
+      ["#N/A: not found: x", ""],
       ["#N/A: not a ticker", 28.1],
     ]);
     expect(calls).toHaveLength(3);
@@ -120,7 +120,7 @@ describe("=NEURONIX.GET", () => {
 
   it("turns API errors into cell errors and keeps them only briefly", async () => {
     const { service, calls, advance } = setup({ status: (u) => (u.includes("/ZZZZ/") ? 404 : 200) });
-    await expect(service.get("ZZZZ", "pe_ratio")).rejects.toMatchObject({ kind: "unavailable", message: "not found" });
+    await expect(service.get("ZZZZ", "pe_ratio")).rejects.toMatchObject({ kind: "unavailable", message: "not found: x" });
     await expect(service.get("ZZZZ", "pe_ratio")).rejects.toThrow("not found");
     expect(calls).toHaveLength(1);
     advance(61_000);

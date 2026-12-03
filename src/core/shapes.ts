@@ -130,6 +130,33 @@ export function financials(body: unknown, period: "annual" | "quarterly"): FlatT
   return table(rows);
 }
 
+/**
+ * The financials answer without the fields the table does not use (units,
+ * forms, filing dates, labels per observation). Full answers can pass 1.5 MB.
+ */
+export function compactFinancials(body: unknown): unknown {
+  const data = unwrap(body);
+  if (!isObj(data)) return body;
+  const out: Obj = {};
+  for (const period of ["annual", "quarterly"]) {
+    const statements = objList(data[period]);
+    if (!statements) continue;
+    out[period] = statements.map((st) => ({
+      statement: st.statement ?? null,
+      metrics: (objList(st.metrics) ?? []).map((m) => ({
+        key: m.key ?? null,
+        observations: (objList(m.observations) ?? []).map((o) => ({
+          period_end: o.period_end ?? null,
+          fiscal_year: o.fiscal_year ?? null,
+          fiscal_period: o.fiscal_period ?? null,
+          value: o.value ?? null,
+        })),
+      })),
+    }));
+  }
+  return out.annual || out.quarterly ? out : body;
+}
+
 /** Model paths (model, date, value), the Monte Carlo band, or the risk measures. */
 export function forecast(body: unknown, part: string | undefined): FlatTable {
   const data = unwrap(body);

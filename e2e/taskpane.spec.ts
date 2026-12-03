@@ -74,7 +74,7 @@ test("connect, see the cost, import, confirm, refresh and disconnect", async ({ 
   expect(table.headers).toEqual(["ticker", "status", "data.ticker", "currency", "pe_ratio", "gross_margin"]);
   expect(table.rows.map((r) => r.slice(0, 5))).toEqual([
     ["AAPL", "ok", "AAPL", "USD", 28.1],
-    ["ZZZZ", "not found", "", "", ""],
+    ["ZZZZ", "not found: Unknown ticker.", "", "", ""],
     ["MSFT", "ok", "MSFT", "USD", 33.4],
   ]);
   expect(await fake<string>(page, `__fake.cell("B2").value`)).toMatch(/^Neuronix Metrics · Ratios · fetched /);
@@ -154,9 +154,9 @@ test("price history over a date range, and cell formulas", async ({ page }) => {
   const call = (fn: string, args: string) =>
     fake<unknown>(page, `__functions.get("${fn}")(${args}).catch((e) => "error " + e.code + " " + e.message)`);
   expect(await call("GET", `"AAPL", "pe_ratio"`)).toEqual([[28.1]]);
-  expect(await call("GET", `[["aapl"], ["MSFT"], ["ZZZZ"]], "gross_margin"`)).toEqual([[0.5], [0.5], ["#N/A: not found"]]);
+  expect(await call("GET", `[["aapl"], ["MSFT"], ["ZZZZ"]], "gross_margin"`)).toEqual([[0.5], [0.5], ["#N/A: not found: Unknown ticker."]]);
   expect(await call("GET", `"AAPL", "price"`)).toEqual([[231.5]]);
-  expect(await call("GET", `"ZZZZ", "pe_ratio"`)).toBe("error #N/A not found");
+  expect(await call("GET", `"ZZZZ", "pe_ratio"`)).toBe("error #N/A not found: Unknown ticker.");
   expect(api.seen.filter((c) => c.path === "/api/v1/companies/AAPL/ratios/")).toHaveLength(1);
   expect(await call("TABLE", `"AAPL", "financials", "quarterly"`)).toEqual([
     ["period_end", "fiscal_year", "fiscal_period", "revenue"],
