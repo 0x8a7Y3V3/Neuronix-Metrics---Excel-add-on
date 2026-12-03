@@ -62,7 +62,9 @@ await build({
     target: "es2020",
     sourcemap: false,
     rollupOptions: {
-      input: { taskpane: resolve("src/taskpane.html"), commands: resolve("src/commands.html") },
+      input: { taskpane: resolve("src/taskpane.html") },
+      // The manifest names the pane script for Excel's custom functions, so its name is stable.
+      output: { entryFileNames: "assets/[name].js" },
     },
   },
 });
@@ -83,5 +85,5 @@ try {
   process.exit(1);
 }
 
-console.log(`Built dist/ (taskpane, commands, manifest ${version}) from ${loaded.source}${dev ? " for the dev server" : ""}.`);
+console.log(`Built dist/ (taskpane, functions, manifest ${version}) from ${loaded.source}${dev ? " for the dev server" : ""}.`);
 if (!example) console.log("dist/ contains your addresses. Do not commit it.");

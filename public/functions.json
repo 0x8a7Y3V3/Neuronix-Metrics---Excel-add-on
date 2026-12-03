@@ -1,0 +1,31 @@
+{
+  "functions": [
+    {
+      "id": "GET",
+      "name": "GET",
+      "description": "Returns one Neuronix Metrics value for a ticker, such as a ratio or the latest price.",
+      "result": { "type": "any", "dimensionality": "scalar" },
+      "parameters": [
+        {
+          "name": "ticker",
+          "description": "One ticker, for example \"AAPL\".",
+          "type": "string",
+          "dimensionality": "scalar"
+        },
+        {
+          "name": "field",
+          "description": "The field, named as in an imported table's header, for example \"pe_ratio\" or \"price\".",
+          "type": "string",
+          "dimensionality": "scalar"
+        },
+        {
+          "name": "dataset",
+          "description": "ratios (the default), valuation, sentiment, research or quote.",
+          "type": "string",
+          "dimensionality": "scalar",
+          "optional": true
+        }
+      ]
+    }
+  ]
+}

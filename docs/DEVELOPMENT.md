@@ -3,7 +3,9 @@
 ## Requirements
 
 - Node.js 22 or newer
-- Excel on the web, Windows or Mac, to try the add-in
+- Excel on the web, or Excel for Microsoft 365 on Windows or Mac, to try the add-in. The
+  pane and the cell formulas share one runtime (the SharedRuntime 1.1 requirement), which
+  older perpetual versions of Excel may not offer.
 
 ## Setup
 
@@ -66,6 +68,18 @@ with other sites. Disconnect deletes it.
 The pane calls the API straight from the browser, so the API must allow `addinHost`
 through CORS, allow the key header, and expose its units headers. `e2e/stub-api.ts`
 shows the headers the tests expect.
+
+## Cell formulas
+
+`=NEURONIX.GET(ticker, field, [dataset])` returns one value. `dataset` is `ratios` (the
+default), `valuation`, `sentiment`, `research` or `quote`; `field` is a header name from
+an imported table of that dataset. Lists such as news, financials and price history are
+for the pane only.
+
+The formulas run in the same page as the pane (Excel's shared runtime), so they read the
+same stored key. Each ticker and dataset is fetched once and reused for an hour (a minute
+for quotes), and all requests share the pane's pacing. A sheet of formulas still costs
+units for every distinct ticker and dataset it asks for.
 
 ## The leak check
 

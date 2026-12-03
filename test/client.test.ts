@@ -58,7 +58,7 @@ describe("NeuronixClient", () => {
     const { fetch, calls } = fakeFetch(() => ok({ pe_ratio: 1 }));
     const client = new NeuronixClient(config, ` ${FAKE_KEY} `, { fetch, clock: fakeClock() });
     const res = await client.fetchDataset(ratios, "BRK.B");
-    expect(calls[0]!.url).toBe("https://api.example.com/api/v1/stocks/BRK.B/ratios");
+    expect(calls[0]!.url).toBe("https://api.example.com/api/v1/companies/BRK.B/ratios/");
     expect(calls[0]!.headers.Authorization).toBe(`Bearer ${FAKE_KEY}`);
     expect(calls[0]!.url).not.toContain(FAKE_KEY);
     expect(res.data).toEqual({ pe_ratio: 1 });

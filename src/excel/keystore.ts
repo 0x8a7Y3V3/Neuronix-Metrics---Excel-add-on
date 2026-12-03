@@ -19,17 +19,19 @@ interface StringStorage {
   removeItem(key: string): Promise<void> | void;
 }
 
-export function createKeyStore(storage: StringStorage = pickStorage()): KeyStore {
+/** Storage is looked up on each use, because Office may finish loading after this module. */
+export function createKeyStore(storage?: StringStorage): KeyStore {
+  const s = () => storage ?? pickStorage();
   return {
     async get() {
-      const v = await storage.getItem(KEY_NAME);
+      const v = await s().getItem(KEY_NAME);
       return v && v.trim() ? v : null;
     },
     async set(key) {
-      await storage.setItem(KEY_NAME, key.trim());
+      await s().setItem(KEY_NAME, key.trim());
     },
     async clear() {
-      await storage.removeItem(KEY_NAME);
+      await s().removeItem(KEY_NAME);
     },
   };
 }

@@ -61,20 +61,20 @@ test("connect, see the cost, import, confirm, refresh and disconnect", async ({ 
 
   // The cost shows before anything runs.
   await page.fill("#tickers", "aapl, ZZZZ, msft, aapl");
-  await expect(page.locator("#estimate")).toHaveText("3 tickers: about 6 units, 9,998 left.");
+  await expect(page.locator("#estimate")).toHaveText("3 tickers: up to 6 units, 9,999 left.");
 
   // Import at B2: note in B2, table below it, the bad ticker on its own row.
   await page.evaluate(`__fake.selection = "B2"`);
   await page.click("#import-btn");
   await expect(status).toContainText("Imported into NX_Ratios_1: 2 OK, 1 with errors");
-  await expect(status).toContainText("Used 4 units. 9,994 left.");
+  await expect(status).toContainText("Used 4 units. 9,995 left.");
   const table = await fake<{ address: string; headers: string[]; rows: unknown[][] }>(page, `__fake.dumpTable("NX_Ratios_1")`);
   expect(table.address).toBe("B3:F6");
-  expect(table.headers).toEqual(["Ticker", "Status", "pe_ratio", "margins.gross", "as_of"]);
-  expect(table.rows.map((r) => r.slice(0, 3))).toEqual([
-    ["AAPL", "OK", 28.1],
-    ["ZZZZ", "Not found.", ""],
-    ["MSFT", "OK", 33.4],
+  expect(table.headers).toEqual(["Ticker", "Status", "currency", "pe_ratio", "gross_margin"]);
+  expect(table.rows.map((r) => r.slice(0, 4))).toEqual([
+    ["AAPL", "OK", "USD", 28.1],
+    ["ZZZZ", "Not found.", "", ""],
+    ["MSFT", "OK", "USD", 33.4],
   ]);
   expect(await fake<string>(page, `__fake.cell("B2").value`)).toMatch(/^Neuronix Metrics · Ratios · fetched /);
   expect(await fake<string>(page, `String(__fake.settings.get("neuronix.imports"))`)).not.toContain(TEST_KEY);
@@ -104,6 +104,47 @@ test("connect, see the cost, import, confirm, refresh and disconnect", async ({ 
   await expect(status).toHaveText("Disconnected. The key was removed from this device.");
   expect(await fake<string | null>(page, `__storage.get("neuronix.apiKey") ?? null`)).toBeNull();
   await expect(page.locator("#connect-form")).toBeVisible();
+});
+
+test("price history over a date range, and cell formulas", async ({ page }) => {
+  const api = await openPane(page);
+  const status = page.locator("#status");
+  await page.fill("#api-key", TEST_KEY);
+  await page.click("#connect-btn");
+  await expect(status).toHaveText("Connected. The key is saved on this device.");
+  await expect(page.locator("#formulas")).toBeVisible();
+
+  // Price history shows date fields; a backwards range is refused before any call.
+  await page.selectOption("#dataset", "history");
+  await expect(page.locator("#date-range")).toBeVisible();
+  await page.fill("#tickers", "AAPL MSFT");
+  await page.fill("#start-date", "2026-02-01");
+  await page.fill("#end-date", "2026-01-01");
+  await expect(page.locator("#estimate")).toHaveText("The start date is after the end date.");
+  await expect(page.locator("#import-btn")).toBeDisabled();
+
+  await page.fill("#start-date", "2026-01-01");
+  await page.fill("#end-date", "2026-01-05");
+  await page.click("#import-btn");
+  await expect(status).toContainText("Imported into NX_Pricehistory_1: 2 OK.");
+  const t = await fake<{ headers: string[]; rows: unknown[][] }>(page, `__fake.dumpTable("NX_Pricehistory_1")`);
+  expect(t.headers.slice(0, 4)).toEqual(["Ticker", "Status", "date", "open"]);
+  expect(t.rows).toHaveLength(10); // 5 days, end day included, for 2 tickers
+  expect(await fake<string>(page, `__fake.cell("A1").value`)).toContain("Price history · 2026-01-01 to 2026-01-05");
+  expect(api.seen.find((c) => c.path === "/api/v1/market/history/")?.query).toBe("?ticker=AAPL&start=2026-01-01&end=2026-01-06");
+  await expect(page.locator("#import-list .meta")).toContainText("2026-01-01 to 2026-01-05");
+  await page.screenshot({ path: "test-results/taskpane-history.png", fullPage: true });
+
+  // =NEURONIX.GET reads the saved key and shares answers between cells.
+  const call = (args: string) => fake<unknown>(page, `__functions.get("GET")(${args}).catch((e) => "error " + e.code + " " + e.message)`);
+  expect(await call(`"AAPL", "pe_ratio"`)).toBe(28.1);
+  expect(await call(`"aapl", "gross_margin"`)).toBe(0.5);
+  expect(await call(`"AAPL", "price", "quote"`)).toBe(231.5);
+  expect(await call(`"ZZZZ", "pe_ratio"`)).toBe("error #VALUE! Not found.");
+  expect(api.seen.filter((c) => c.path === "/api/v1/companies/AAPL/ratios/")).toHaveLength(1);
+
+  await page.click("#disconnect");
+  expect(await call(`"AAPL", "pe_ratio"`)).toBe("error #N/A Connect your API key in the Neuronix Metrics pane.");
 });
 
 test("a rejected key is not saved", async ({ page }) => {

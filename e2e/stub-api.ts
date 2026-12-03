@@ -19,39 +19,68 @@ const CORS = {
   Vary: "Origin",
 };
 
-const MADE_UP: Record<string, { pe_ratio: number; margins: { gross: number }; as_of: string }> = {
-  AAPL: { pe_ratio: 28.1, margins: { gross: 0.46 }, as_of: "2026-11-28" },
-  MSFT: { pe_ratio: 33.4, margins: { gross: 0.69 }, as_of: "2026-11-28" },
-  NVDA: { pe_ratio: 51.2, margins: { gross: 0.75 }, as_of: "2026-11-28" },
-};
+const PE: Record<string, number> = { AAPL: 28.1, MSFT: 33.4, NVDA: 51.2 };
+
+const ratios = (ticker: string) => ({
+  ticker,
+  currency: "USD",
+  source: "made up",
+  ratios: [
+    { key: "pe_ratio", label: "P/E", value: PE[ticker] },
+    { key: "gross_margin", label: "Gross margin", value: 0.5 },
+  ],
+  health_history: [{ year: 2025, value: 1 }],
+});
+
+/** Made-up daily prices; like the API, end is not included. */
+function history(ticker: string, start: string, end: string) {
+  const observations = [];
+  for (let d = Date.parse(start); d < Date.parse(end); d += 86_400_000) {
+    const date = new Date(d).toISOString().slice(0, 10);
+    observations.push({ date, open: 10, high: 11, low: 9, close: 10.5, adjusted_close: 10.5, volume: 1000 });
+  }
+  return { ticker, currency: "USD", stale: false, observations };
+}
 
 export function createStubApi() {
   let remaining = 10_000;
-  const seen: { path: string; auth: string | undefined }[] = [];
+  const seen: { path: string; query: string; auth: string | undefined }[] = [];
 
   const handler = async (route: Route) => {
     const req = route.request();
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: CORS });
     const url = new URL(req.url());
     const auth = req.headers()["authorization"];
-    seen.push({ path: url.pathname, auth });
+    seen.push({ path: url.pathname, query: url.search, auth });
     const json = (status: number, body: unknown, extra: Record<string, string> = {}) =>
       route.fulfill({ status, headers: { ...CORS, "Content-Type": "application/json", ...extra }, body: JSON.stringify(body) });
 
     if (auth !== `Bearer ${TEST_KEY}`) {
       return json(401, { schema_version: 1, error: { code: "AUTHENTICATION_REQUIRED", message: "No valid key.", retryable: false }, meta: {} });
     }
-    const m = /^\/api\/v1\/stocks\/([^/]+)\/ratios$/.exec(url.pathname);
-    const data = m ? MADE_UP[decodeURIComponent(m[1]!)] : undefined;
-    if (!data) {
-      return json(404, { schema_version: 1, error: { code: "NOT_FOUND", message: "Unknown ticker.", retryable: false }, meta: {} });
+    const notFound = () =>
+      json(404, { schema_version: 1, error: { code: "NOT_FOUND", message: "Unknown ticker.", retryable: false }, meta: {} });
+    const q = url.searchParams;
+    let data: unknown;
+    let units = 2;
+    const company = /^\/api\/v1\/companies\/([^/]+)\/(?:(ratios)\/)?$/.exec(url.pathname);
+    if (company && PE[company[1]!] !== undefined) {
+      data = company[2] ? ratios(company[1]!) : { ticker: company[1], name: "Made-up Inc." };
+      units = company[2] ? 2 : 1;
+    } else if (url.pathname === "/api/v1/market/quote/" && PE[q.get("ticker") ?? ""] !== undefined) {
+      data = { ticker: q.get("ticker"), price: 231.5, currency: "USD", observed_at: "2026-12-03T15:59:00Z" };
+      units = 1;
+    } else if (url.pathname === "/api/v1/market/history/" && PE[q.get("ticker") ?? ""] !== undefined) {
+      data = history(q.get("ticker")!, q.get("start")!, q.get("end")!);
+    } else {
+      return notFound();
     }
-    remaining -= 2;
+    remaining -= units;
     return json(
       200,
       { schema_version: 1, data, meta: {} },
       {
-        "X-Neuronix-Units-Charged": "2",
+        "X-Neuronix-Units-Charged": String(units),
         "X-Neuronix-Quota-Remaining": String(remaining),
         "X-Neuronix-Quota-Reset": "2027-01-01T00:00:00Z",
       },
