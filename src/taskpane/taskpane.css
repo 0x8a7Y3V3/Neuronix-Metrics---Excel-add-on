@@ -124,3 +124,22 @@ progress {
 [hidden] {
   display: none !important;
 }
+
+code {
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12px;
+  background: #f5f5f5;
+  padding: 0 3px;
+}
+
+#date-range {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 8px;
+  align-items: center;
+  margin-top: 6px;
+}
+
+#date-range label {
+  margin: 0;
+}

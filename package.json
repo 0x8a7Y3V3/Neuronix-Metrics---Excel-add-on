@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",
+    "@types/custom-functions-runtime": "^1.6.13",
     "@types/node": "^26.6.11",
     "@types/office-js": "^1.0.618",
     "@types/office-runtime": "^1.0.40",

@@ -6,10 +6,26 @@ import { FakeWorkbook } from "../test/fakes/fake-excel";
 
 const workbook = new FakeWorkbook();
 const storage = new Map<string, string>();
+const functions = new Map<string, (...args: unknown[]) => Promise<unknown>>();
+
+class CustomFunctionError extends Error {
+  constructor(
+    readonly code: string,
+    message?: string,
+  ) {
+    super(message);
+  }
+}
 
 Object.assign(globalThis, {
   __fake: workbook,
   __storage: storage,
+  __functions: functions,
+  CustomFunctions: {
+    associate: (id: string, fn: (...args: unknown[]) => Promise<unknown>) => void functions.set(id, fn),
+    Error: CustomFunctionError,
+    ErrorCode: { invalidValue: "#VALUE!", notAvailable: "#N/A" },
+  },
   Excel: { run: workbook.run },
   Office: {
     onReady(callback?: (info: { host: string; platform: string }) => void) {

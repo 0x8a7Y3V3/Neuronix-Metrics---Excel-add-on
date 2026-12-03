@@ -1,16 +1,35 @@
 import "./taskpane.css";
 import { ApiError, NeuronixClient, type FetchLike } from "../core/client";
 import { buildConfig } from "../core/config";
-import { DATASETS, findDataset, type DatasetSpec } from "../core/datasets";
+import {
+  checkDateRange,
+  CONNECTION_CHECK_PATH,
+  DATASETS,
+  defaultRange,
+  findDataset,
+  type DatasetSpec,
+  type DateRange,
+} from "../core/datasets";
 import { runImport, type ImportOutcome } from "../core/importer";
 import { describeCost, planImport, type ImportPlan } from "../core/plan";
 import { shapeTable, sourceNote } from "../core/shape";
 import { createKeyStore, maskKey, type KeyStore } from "../excel/keystore";
 import type { ImportRecord } from "../excel/records";
 import { Workbook, type WriteOutcome } from "../excel/workbook";
+import { registerFunctions } from "../functions/register";
+import { FormulaService } from "../functions/service";
 
 const config = buildConfig();
 const browserFetch: FetchLike = (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" });
+const keyStore: KeyStore = createKeyStore();
+
+// Cell formulas run in this same page (Excel's shared runtime), so they are
+// registered at once, before the pane is shown, and read the same stored key.
+const formulas = new FormulaService({
+  getKey: () => keyStore.get(),
+  makeClient: (key) => new NeuronixClient(config, key, { fetch: browserFetch }),
+});
+registerFunctions(formulas);
 
 const $ = <T extends HTMLElement>(id: string) => {
   const el = document.getElementById(id);
@@ -29,6 +48,10 @@ const ui = {
   importSection: $("import"),
   dataset: $<HTMLSelectElement>("dataset"),
   tickers: $<HTMLTextAreaElement>("tickers"),
+  dateRange: $("date-range"),
+  startDate: $<HTMLInputElement>("start-date"),
+  endDate: $<HTMLInputElement>("end-date"),
+  formulasSection: $("formulas"),
   useSelection: $<HTMLButtonElement>("use-selection"),
   estimate: $("estimate"),
   importBtn: $<HTMLButtonElement>("import-btn"),
@@ -46,7 +69,6 @@ const ui = {
   refreshAll: $<HTMLButtonElement>("refresh-all"),
 };
 
-let keyStore: KeyStore;
 let workbook: Workbook;
 let apiKey: string | null = null;
 /** Last units-left figure the API reported in this session. */
@@ -95,6 +117,7 @@ function showConnected(): void {
   ui.connected.hidden = !connected;
   ui.connectForm.hidden = connected;
   ui.importSection.hidden = !connected;
+  ui.formulasSection.hidden = !connected;
   if (apiKey) ui.keyMask.textContent = maskKey(apiKey);
   updateEstimate();
 }
@@ -103,17 +126,38 @@ function currentDataset(): DatasetSpec {
   return findDataset(ui.dataset.value) ?? DATASETS[0]!;
 }
 
+function currentRange(): DateRange | undefined {
+  return currentDataset().dateRange ? { start: ui.startDate.value, end: ui.endDate.value } : undefined;
+}
+
 function currentPlan(): ImportPlan {
-  return planImport(currentDataset(), ui.tickers.value);
+  return planImport(currentDataset(), ui.tickers.value, currentRange());
+}
+
+/** Shows the date fields for datasets that take a range, with that dataset's default. */
+function onDatasetChange(): void {
+  const rule = currentDataset().dateRange;
+  ui.dateRange.hidden = !rule;
+  if (rule) {
+    const range = defaultRange(rule, new Date());
+    ui.startDate.value = range.start;
+    ui.endDate.value = range.end;
+  }
+  updateEstimate();
+}
+
+function rangeProblem(): string | undefined {
+  return currentDataset().dateRange ? checkDateRange(currentRange()) : undefined;
 }
 
 function updateEstimate(): void {
   const plan = currentPlan();
-  const notes: string[] = [describeCost(plan, unitsLeft)];
+  const problem = rangeProblem();
+  const notes: string[] = [problem ?? describeCost(plan, unitsLeft)];
   if (plan.invalid.length) notes.push(`Skipped as not tickers: ${plan.invalid.slice(0, 5).join(", ")}.`);
   if (plan.overCap) notes.push(`Only the first ${plan.tickers.length} are imported; ${plan.overCap} more were left out.`);
   ui.estimate.textContent = notes.join(" ");
-  ui.importBtn.disabled = busy || plan.requests === 0;
+  ui.importBtn.disabled = busy || plan.requests === 0 || problem !== undefined;
 }
 
 function errorText(err: unknown): string {
@@ -130,11 +174,10 @@ async function connect(event: SubmitEvent): Promise<void> {
   setBusy(true);
   setStatus("Testing the key…");
   try {
-    const res = await new NeuronixClient(config, key, { fetch: browserFetch, maxRetries: 1 }).fetchDataset(
-      findDataset("ratios")!,
-      "AAPL",
-    );
+    const probe = new NeuronixClient(config, key, { fetch: browserFetch, maxRetries: 1 });
+    const res = await probe.get(probe.url(CONNECTION_CHECK_PATH));
     await keyStore.set(key);
+    formulas.reset();
     apiKey = key;
     ui.apiKey.value = "";
     if (res.usage.quotaRemaining !== undefined) unitsLeft = res.usage.quotaRemaining;
@@ -150,6 +193,7 @@ async function connect(event: SubmitEvent): Promise<void> {
 
 async function disconnect(): Promise<void> {
   await keyStore.clear();
+  formulas.reset();
   apiKey = null;
   unitsLeft = undefined;
   setStatus("Disconnected. The key was removed from this device.");
@@ -208,7 +252,7 @@ function shouldNotWrite(outcome: ImportOutcome): string | undefined {
 
 async function importNow(): Promise<void> {
   const plan = currentPlan();
-  if (plan.requests === 0) return;
+  if (plan.requests === 0 || rangeProblem()) return;
   setBusy(true);
   setStatus("");
   try {
@@ -217,7 +261,11 @@ async function importNow(): Promise<void> {
     if (stop) return setStatus(stop, "error");
     const fetchedAt = new Date();
     const result = await workbook.writeNew(
-      { table: shapeTable(plan.dataset, outcome.results), note: sourceNote(plan.dataset, fetchedAt), label: plan.dataset.label },
+      {
+        table: shapeTable(plan.dataset, outcome.results, plan.range),
+        note: sourceNote(plan.dataset, fetchedAt, plan.range),
+        label: plan.dataset.label,
+      },
       confirmInPane,
     );
     if (result.status !== "written") return reportWrite(result);
@@ -226,6 +274,7 @@ async function importNow(): Promise<void> {
       tableName: result.tableName,
       datasetId: plan.dataset.id,
       tickers: plan.tickers,
+      ...(plan.range ? { range: plan.range } : {}),
       createdAt: iso,
       refreshedAt: iso,
     });
@@ -248,14 +297,14 @@ function reportWrite(result: Exclude<WriteOutcome, { status: "written" }>): void
 async function refreshOne(record: ImportRecord): Promise<string> {
   const dataset = findDataset(record.datasetId);
   if (!dataset) return `${record.tableName}: unknown dataset ${record.datasetId}.`;
-  const plan = planImport(dataset, record.tickers);
+  const plan = planImport(dataset, record.tickers, record.range);
   const outcome = await fetchWithProgress(plan);
   const stop = shouldNotWrite(outcome);
   if (stop) return `${record.tableName}: ${stop}`;
   const fetchedAt = new Date();
   const result = await workbook.refresh(
     record.tableName,
-    { table: shapeTable(dataset, outcome.results), note: sourceNote(dataset, fetchedAt), label: dataset.label },
+    { table: shapeTable(dataset, outcome.results, plan.range), note: sourceNote(dataset, fetchedAt, plan.range), label: dataset.label },
     confirmInPane,
   );
   if (result.status === "missing") return `${record.tableName} is no longer in this workbook; use Remove to forget it.`;
@@ -299,7 +348,8 @@ async function renderRecords(): Promise<void> {
       const meta = document.createElement("span");
       meta.className = "meta";
       const label = findDataset(record.datasetId)?.label ?? record.datasetId;
-      meta.textContent = `${label} · ${record.tickers.length} tickers · refreshed ${record.refreshedAt.slice(0, 16).replace("T", " ")} UTC`;
+      const range = record.range ? ` · ${record.range.start} to ${record.range.end}` : "";
+      meta.textContent = `${label}${range} · ${record.tickers.length} tickers · refreshed ${record.refreshedAt.slice(0, 16).replace("T", " ")} UTC`;
       const refreshBtn = document.createElement("button");
       refreshBtn.type = "button";
       refreshBtn.className = "secondary";
@@ -322,7 +372,6 @@ async function renderRecords(): Promise<void> {
 }
 
 async function start(): Promise<void> {
-  keyStore = createKeyStore();
   workbook = new Workbook();
   for (const d of DATASETS) ui.dataset.add(new Option(d.label, d.id));
   ui.connectForm.addEventListener("submit", (e) => void connect(e));
@@ -334,10 +383,13 @@ async function start(): Promise<void> {
     controller?.abort();
   };
   ui.refreshAll.onclick = async () => refresh(await workbook.loadRecords());
-  ui.dataset.onchange = updateEstimate;
+  ui.dataset.onchange = onDatasetChange;
   ui.tickers.oninput = updateEstimate;
+  ui.startDate.oninput = updateEstimate;
+  ui.endDate.oninput = updateEstimate;
 
   apiKey = await keyStore.get();
+  onDatasetChange();
   showConnected();
   await renderRecords().catch((err) => setStatus(errorText(err), "error"));
   ui.app.setAttribute("aria-busy", "false");

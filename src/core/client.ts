@@ -1,5 +1,5 @@
 import type { RuntimeConfig } from "./config";
-import type { DatasetSpec } from "./datasets";
+import { requestPath, type DatasetSpec, type DateRange } from "./datasets";
 import { realClock, type Clock } from "./pacer";
 
 /** The slice of the Fetch API the client uses, so tests can pass a fake. */
@@ -83,8 +83,11 @@ export class NeuronixClient {
     this.baseBackoffMs = options.baseBackoffMs ?? 1_000;
   }
 
-  urlFor(dataset: DatasetSpec, ticker: string): string {
-    const path = dataset.path.replace("{ticker}", encodeURIComponent(ticker));
+  urlFor(dataset: DatasetSpec, ticker: string, range?: DateRange): string {
+    return this.url(requestPath(dataset, ticker, range));
+  }
+
+  url(path: string): string {
     return `${this.config.apiOrigin}${this.config.apiBasePath}${path}`;
   }
 
@@ -94,8 +97,8 @@ export class NeuronixClient {
     return { Accept: "application/json", [this.config.authHeader]: value };
   }
 
-  fetchDataset(dataset: DatasetSpec, ticker: string, signal?: AbortSignal): Promise<ApiResult> {
-    return this.get(this.urlFor(dataset, ticker), signal);
+  fetchDataset(dataset: DatasetSpec, ticker: string, range?: DateRange, signal?: AbortSignal): Promise<ApiResult> {
+    return this.get(this.urlFor(dataset, ticker, range), signal);
   }
 
   /** GET with retries on rate limits, server errors and network failures. */
@@ -214,7 +217,7 @@ export function errorFromResponse(
   if (status === 429) {
     return new ApiError("rate-limit", "Too many requests; slowing down.", status, code, true, retryAfterMs);
   }
-  if (status === 404) return new ApiError("not-found", "Not found.", status, code);
+  if (status === 404) return new ApiError("not-found", code === "HISTORY_UNAVAILABLE" ? "No prices for these dates." : "Not found.", status, code);
   if (status >= 500) return new ApiError("server", "Neuronix Metrics had a problem.", status, code, true, retryAfterMs);
   return new ApiError("bad-request", `Request refused (${code ?? status}).`, status, code, retryable, retryAfterMs);
 }

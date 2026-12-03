@@ -3,6 +3,8 @@ export interface ImportRecord {
   tableName: string;
   datasetId: string;
   tickers: string[];
+  /** Date range for datasets that take one. */
+  range?: { start: string; end: string };
   createdAt: string;
   refreshedAt: string;
 }
@@ -31,8 +33,14 @@ function isRecord(v: unknown): v is ImportRecord {
     Array.isArray(r.tickers) &&
     r.tickers.every((t) => typeof t === "string") &&
     typeof r.createdAt === "string" &&
-    typeof r.refreshedAt === "string"
+    typeof r.refreshedAt === "string" &&
+    (r.range === undefined || isRange(r.range))
   );
+}
+
+function isRange(v: unknown): boolean {
+  const r = v as Record<string, unknown> | null;
+  return !!r && typeof r === "object" && typeof r.start === "string" && typeof r.end === "string";
 }
 
 export function upsertRecord(list: readonly ImportRecord[], rec: ImportRecord): ImportRecord[] {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { findDataset } from "../src/core/datasets";
+import { flatten, type DatasetSpec } from "../src/core/datasets";
 import { shapeTable, sourceNote } from "../src/core/shape";
 import type { TickerResult } from "../src/core/importer";
 import { Workbook, type ExcelRun } from "../src/excel/workbook";
@@ -7,7 +7,16 @@ import { boxAddress, chunkRows, columnLetters, parseAddress, uniqueTableName } f
 import { parseRecords } from "../src/excel/records";
 import { FakeWorkbook } from "./fakes/fake-excel";
 
-const ratios = findDataset("ratios")!;
+/** A plain one-row dataset, so these tests are about Excel, not about any API shape. */
+const ratios: DatasetSpec = {
+  id: "ratios",
+  label: "Ratios",
+  path: "/companies/{ticker}/ratios/",
+  shape: "record",
+  unitsPerRequest: 2,
+  cacheSeconds: 60,
+  extract: (d) => [flatten(d)],
+};
 const when = new Date(Date.UTC(2026, 11, 3, 16, 5));
 
 function input(results: TickerResult[]) {

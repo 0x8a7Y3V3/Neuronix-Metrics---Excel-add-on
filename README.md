@@ -10,7 +10,10 @@ Neuronix Metrics REST API, using each analyst's own API key.
 
 - Opens as a task pane from a Neuronix button on the Home tab.
 - Imports a dataset for a list of tickers, typed or taken from selected cells, into an
-  Excel table at the selected cell.
+  Excel table at the selected cell: ratios, valuation, score, financials, forecast,
+  news, sentiment, research, quotes and price history (with a date range).
+- Reads single values into cells with a formula, for example
+  `=NEURONIX.GET("AAPL","pe_ratio")` or `=NEURONIX.GET("AAPL","price","quote")`.
 - Shows an estimate of the API units an import will use before you run it.
 - Gives every ticker its own Status, so one bad ticker does not fail an import.
 - Refreshes an imported table in place, keeping its name so formulas that use it keep
@@ -23,8 +26,10 @@ Neuronix Metrics REST API, using each analyst's own API key.
 | --- | --- |
 | `src/core` | Logic with no Excel or browser calls: planning, cost, API client, table shaping |
 | `src/excel` | The thin layer that talks to Excel through Office.js, and the key store |
+| `src/functions` | The `=NEURONIX.GET` cell formula and its shared cache |
 | `src/taskpane` | The task pane's script and styles |
-| `src/*.html` | The task pane page and the ribbon command page |
+| `src/taskpane.html` | The task pane page, which also hosts the cell formulas |
+| `public/functions.json` | The cell formula's description for Excel |
 | `manifest.template.xml` | The add-in manifest, with placeholders filled at build time |
 | `test` | Unit tests, including an in-memory fake of the Excel calls the add-in uses |
 | `e2e` | Browser tests of the built pane against the fake Excel and a made-up API |

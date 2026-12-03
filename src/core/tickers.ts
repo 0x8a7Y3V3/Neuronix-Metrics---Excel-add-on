@@ -1,6 +1,7 @@
 /** Parses tickers typed by the analyst or read from selected cells. */
 
-const TICKER = /^[A-Z0-9][A-Z0-9.\-^=]{0,14}$/;
+/** The API's ticker pattern, applied after upper-casing. */
+const TICKER = /^[A-Z][A-Z0-9.-]{0,9}$/;
 
 export interface ParsedTickers {
   tickers: string[];

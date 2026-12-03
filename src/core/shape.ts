@@ -1,4 +1,4 @@
-import type { DatasetSpec } from "./datasets";
+import type { DatasetSpec, DateRange, Row } from "./datasets";
 import type { TickerResult } from "./importer";
 
 /** A value Excel stores as is. */
@@ -19,18 +19,16 @@ const DATETIME_FORMAT = "yyyy-mm-dd hh:mm";
 const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DATE_TIME = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/;
 
-type Flat = Map<string, unknown>;
-
 /**
  * Turns API answers into one table: Ticker, Status, then the data columns in
  * the order they first appear. One bad ticker gives one row with its error.
  */
-export function shapeTable(dataset: DatasetSpec, results: readonly TickerResult[]): ShapedTable {
+export function shapeTable(dataset: DatasetSpec, results: readonly TickerResult[], range?: DateRange): ShapedTable {
   const columns: string[] = [];
   const seen = new Set<string>();
-  const records: { ticker: string; status: string; flat: Flat }[] = [];
+  const records: { ticker: string; status: string; flat: Row }[] = [];
 
-  const addColumns = (flat: Flat) => {
+  const addColumns = (flat: Row) => {
     for (const key of flat.keys()) {
       if (!seen.has(key)) {
         seen.add(key);
@@ -44,13 +42,14 @@ export function shapeTable(dataset: DatasetSpec, results: readonly TickerResult[
       records.push({ ticker: r.ticker, status: r.error, flat: new Map() });
       continue;
     }
-    const items = dataset.shape === "list" ? listItems(r.data) : [r.data];
-    if (items.length === 0) {
+    let rows = dataset.extract(r.data);
+    if (dataset.dateRange?.endExclusive && range) rows = rows.filter((row) => !isAfter(row.get("date"), range.end));
+    if (rows.length === 0) {
       records.push({ ticker: r.ticker, status: "No data", flat: new Map() });
       continue;
     }
-    for (const item of items) {
-      const flat = flatten(item);
+    for (const flat of rows) {
+      flat.delete("ticker");
       addColumns(flat);
       records.push({ ticker: r.ticker, status: "OK", flat });
     }
@@ -82,24 +81,9 @@ export function uniqueHeaders(names: readonly string[]): string[] {
   });
 }
 
-/** A list payload is an array, or an object holding exactly one array. */
-function listItems(data: unknown): unknown[] {
-  if (Array.isArray(data)) return data;
-  if (data && typeof data === "object") {
-    const arrays = Object.values(data).filter(Array.isArray);
-    if (arrays.length === 1) return arrays[0] as unknown[];
-    return [data];
-  }
-  return data === null || data === undefined ? [] : [data];
-}
-
-function flatten(value: unknown, prefix = "", out: Flat = new Map()): Flat {
-  if (value && typeof value === "object" && !Array.isArray(value)) {
-    for (const [k, v] of Object.entries(value)) flatten(v, prefix ? `${prefix}.${k}` : k, out);
-    return out;
-  }
-  out.set(prefix || "value", value);
-  return out;
+/** True when a YYYY-MM-DD... value falls after the given day. */
+function isAfter(value: unknown, day: string): boolean {
+  return typeof value === "string" && value.slice(0, 10) > day;
 }
 
 type DateKind = "date" | "datetime" | undefined;
@@ -149,7 +133,8 @@ export function safeText(text: string): string {
 }
 
 /** The line written above each table. */
-export function sourceNote(dataset: DatasetSpec, fetchedAt: Date): string {
+export function sourceNote(dataset: DatasetSpec, fetchedAt: Date, range?: DateRange): string {
   const t = fetchedAt.toISOString().slice(0, 16).replace("T", " ");
-  return `Neuronix Metrics · ${dataset.label} · fetched ${t} UTC`;
+  const span = range ? ` · ${range.start} to ${range.end}` : "";
+  return `Neuronix Metrics · ${dataset.label}${span} · fetched ${t} UTC`;
 }
