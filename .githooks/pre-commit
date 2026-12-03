@@ -1,0 +1,5 @@
+#!/bin/sh
+node scripts/check-leaks.mjs --staged || {
+  echo "Commit blocked by the leak check." >&2
+  exit 1
+}

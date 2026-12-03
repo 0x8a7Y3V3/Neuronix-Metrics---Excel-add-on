@@ -1,0 +1,116 @@
+/**
+ * Drives the real built task pane in Chromium. Excel is the in-memory fake,
+ * the API is a made-up stub, and nothing reaches the network.
+ */
+import { build } from "esbuild";
+import { existsSync, readFileSync } from "node:fs";
+import { extname, join, normalize } from "node:path";
+import { expect, test, type Page } from "@playwright/test";
+import { API_ORIGIN, createStubApi, PANE_ORIGIN, TEST_KEY } from "./stub-api";
+
+const DIST = "dist";
+const TYPES: Record<string, string> = {
+  ".html": "text/html",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".png": "image/png",
+  ".xml": "application/xml",
+};
+
+let fakeOffice = "";
+
+test.beforeAll(async () => {
+  if (!existsSync(join(DIST, "taskpane.html"))) {
+    throw new Error("Build first: npm run build:example");
+  }
+  const out = await build({ entryPoints: ["e2e/fake-office.ts"], bundle: true, write: false, format: "iife", target: "es2020" });
+  fakeOffice = out.outputFiles[0]!.text;
+});
+
+async function openPane(page: Page) {
+  const api = createStubApi();
+  // Hermetic: anything not routed below is refused.
+  await page.context().route("**/*", (route) => route.abort());
+  await page.context().route("https://appsforoffice.microsoft.com/**", (route) =>
+    route.fulfill({ status: 200, contentType: "text/javascript", body: fakeOffice }),
+  );
+  await page.context().route(`${PANE_ORIGIN}/**`, (route) => {
+    const path = normalize(new URL(route.request().url()).pathname).replace(/^\/+/, "");
+    const file = join(DIST, path);
+    if (!file.startsWith(DIST) || !existsSync(file)) return route.fulfill({ status: 404 });
+    return route.fulfill({ status: 200, contentType: TYPES[extname(file)] ?? "application/octet-stream", body: readFileSync(file) });
+  });
+  await page.context().route(`${API_ORIGIN}/**`, api.handler);
+  await page.goto(`${PANE_ORIGIN}/taskpane.html`);
+  await expect(page.locator("body")).toHaveAttribute("data-ready", "true");
+  return api;
+}
+
+const fake = <T>(page: Page, fn: string) => page.evaluate(fn) as Promise<T>;
+
+test("connect, see the cost, import, confirm, refresh and disconnect", async ({ page }) => {
+  const api = await openPane(page);
+  const status = page.locator("#status");
+
+  // Connect: the key is tested, then kept in add-in storage only.
+  await page.fill("#api-key", TEST_KEY);
+  await page.click("#connect-btn");
+  await expect(status).toHaveText("Connected. The key is saved on this device.");
+  await expect(page.locator("#key-mask")).toHaveText("••••-key");
+  expect(await fake<string>(page, `__storage.get("neuronix.apiKey")`)).toBe(TEST_KEY);
+
+  // The cost shows before anything runs.
+  await page.fill("#tickers", "aapl, ZZZZ, msft, aapl");
+  await expect(page.locator("#estimate")).toHaveText("3 tickers: about 6 units, 9,998 left.");
+
+  // Import at B2: note in B2, table below it, the bad ticker on its own row.
+  await page.evaluate(`__fake.selection = "B2"`);
+  await page.click("#import-btn");
+  await expect(status).toContainText("Imported into NX_Ratios_1: 2 OK, 1 with errors");
+  await expect(status).toContainText("Used 4 units. 9,994 left.");
+  const table = await fake<{ address: string; headers: string[]; rows: unknown[][] }>(page, `__fake.dumpTable("NX_Ratios_1")`);
+  expect(table.address).toBe("B3:F6");
+  expect(table.headers).toEqual(["Ticker", "Status", "pe_ratio", "margins.gross", "as_of"]);
+  expect(table.rows.map((r) => r.slice(0, 3))).toEqual([
+    ["AAPL", "OK", 28.1],
+    ["ZZZZ", "Not found.", ""],
+    ["MSFT", "OK", 33.4],
+  ]);
+  expect(await fake<string>(page, `__fake.cell("B2").value`)).toMatch(/^Neuronix Metrics · Ratios · fetched /);
+  expect(await fake<string>(page, `String(__fake.settings.get("neuronix.imports"))`)).not.toContain(TEST_KEY);
+  await expect(page.locator("#import-list li")).toHaveCount(1);
+  await page.screenshot({ path: "test-results/taskpane-after-import.png", fullPage: true });
+
+  // A second import over data asks first; Cancel leaves the cell alone.
+  await page.evaluate(`__fake.setCell("H3", "keep me"); __fake.selection = "H1"`);
+  await page.click("#import-btn");
+  await expect(page.locator("#confirm")).toBeVisible();
+  await expect(page.locator("#confirm-text")).toContainText("H1:L5");
+  await page.screenshot({ path: "test-results/taskpane-confirm.png", fullPage: true });
+  await page.click("#confirm-no");
+  await expect(status).toHaveText("Nothing was changed.");
+  expect(await fake<string>(page, `__fake.cell("H3").value`)).toBe("keep me");
+
+  // Refresh re-runs the saved import into the same table.
+  await page.click("button[aria-label='Refresh NX_Ratios_1']");
+  await expect(status).toContainText("Refreshed NX_Ratios_1: 2 OK, 1 with errors");
+  expect((await fake<{ address: string }>(page, `__fake.dumpTable("NX_Ratios_1")`)).address).toBe("B3:F6");
+
+  // Every API call carried the key in the header, never in the URL.
+  expect(api.seen.every((c) => c.auth === `Bearer ${TEST_KEY}` && !c.path.includes(TEST_KEY))).toBe(true);
+  expect(await fake<string[]>(page, `__fake.formulas()`)).toEqual([]);
+
+  await page.click("#disconnect");
+  await expect(status).toHaveText("Disconnected. The key was removed from this device.");
+  expect(await fake<string | null>(page, `__storage.get("neuronix.apiKey") ?? null`)).toBeNull();
+  await expect(page.locator("#connect-form")).toBeVisible();
+});
+
+test("a rejected key is not saved", async ({ page }) => {
+  await openPane(page);
+  await page.fill("#api-key", "wrong-key");
+  await page.click("#connect-btn");
+  await expect(page.locator("#status")).toHaveText("The API key was not accepted.");
+  expect(await fake<number>(page, `__storage.size`)).toBe(0);
+  await expect(page.locator("#import")).toBeHidden();
+});

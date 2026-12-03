@@ -1,0 +1,35 @@
+{
+  "name": "neuronix-metrics-excel-addin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Excel add-in that brings Neuronix Metrics data into a workbook.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "prepare": "node scripts/setup-hooks.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "check:leaks": "node scripts/check-leaks.mjs",
+    "build": "node scripts/build.mjs",
+    "build:example": "node scripts/build.mjs --example",
+    "build:dev": "node scripts/build.mjs --dev",
+    "validate:manifest": "office-addin-manifest validate dist/manifest.xml",
+    "start": "node scripts/dev-server.mjs",
+    "verify": "npm run typecheck && npm test && npm run check:leaks && npm run build:example && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "^26.6.11",
+    "@types/office-js": "^1.0.618",
+    "@types/office-runtime": "^1.0.40",
+    "esbuild": "^0.28.2",
+    "office-addin-dev-certs": "^3.0.1",
+    "office-addin-manifest": "^3.0.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
